@@ -1,5 +1,6 @@
 # FEMM Modeling Notes
 
-_How the FEMM models are set up: geometry, mesh, materials, boundary conditions, results._
+_How the FEMM models are set up: Lua scripts, geometry, mesh, materials, boundary conditions,
+exported results._
 
 (TODO: to be filled in)
