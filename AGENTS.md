@@ -11,12 +11,21 @@ coilgun. The core physics/magnetic modeling is done in **FEMM** (Finite Element 
   treat them as source, not build artifacts.
 - **Design intent:** toroidal geometry, deliberately operated at **low current** and **low voltage**.
   Do not introduce high-voltage/high-current assumptions into models or scripts without a stated reason.
-- **Languages:**
-  - **Lua is the primary scripting language** — FEMM's built-in Lua is used to set up geometry,
-    materials, mesh and to run simulations (`.lua` scripts driving FEMM directly).
-  - **Python is secondary** — used outside FEMM for analysis and visualization of exported results.
-    Do NOT assume results flow from FEMM through a Python host API; FEMM-side work stays in Lua,
-    and data crosses the boundary via exported files.
+- **Languages (decision 2026-11-28: MicroPython is primary, not Lua):**
+  - **MicroPython is the primary scripting language** — FEMM 5's embedded engine. Scripts run
+    *inside* FEMM: `wine femm5/bin/femm_headless.exe -run script.py` (commands from manual
+    Ch.3 are global functions; no imports). Details in [femm/README.md](femm/README.md).
+    The command reference is [manual Ch.3](femm/docs/manual.md); the full command vocabulary
+    is enumerable from `femm5/mfiles/` (one `.m` per command).
+  - **pyfemm (external Python client, over TCP)** — via `femm/run-py.py`, native Python talking
+    to a Wine-hosted FEMM server. Use when the client side needs real Python libraries around
+    FEMM calls.
+  - **Lua 4 is legacy** — kept only for FEMM 4.2 compatibility, via the `femm-lua` launcher
+    ([femm-lua.md](femm/docs/femm-lua.md), wrapper `femm/run-lua.sh`). Do not write new Lua;
+    `run-lua.sh` exists and `examples/hello.lua` works, but prefer MicroPython.
+    Lua 4 quirks if you must touch it: no `local function`, no `#` operator.
+  - **Python for analysis** — Jupyter/notebooks for visualizing exported results (the
+    `notebooks/` area); modeling scripts themselves stay in MicroPython per the above.
 - **Dependencies:** keep `requirements.txt` minimal; add entries only when actually used.
 - **Docs:** markdown notes live in `docs/`; keep them updated when design decisions change.
 
@@ -24,4 +33,6 @@ coilgun. The core physics/magnetic modeling is done in **FEMM** (Finite Element 
 
 - `docs/` — design notes and references (being filled in)
 - `femm/` — FEMM models (`.fem`) and Lua scripts (`.lua`) that set up and run them
+- `femm/docs/` — Markdown conversions of all FEMM 5 PDFs (manual, femm-lua, file formats,
+  material data); index in `femm/docs/README.md`
 - `notebooks/` — Jupyter (Python) analysis and visualization of exported FEMM results

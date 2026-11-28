@@ -48,9 +48,35 @@ If the file is missing, download it into this directory and re-run `./setup-wine
 Full Markdown conversions of all FEMM 5 PDFs (user's manual, femm-lua, OctaveFEMM, file
 formats, material data) are in [`docs/`](docs/README.md). Start with the index there.
 
-## Note on FEMM 5 scripting
+## Scripting — we use MicroPython (decision 2026-11-28)
 
-FEMM 5 embeds **MicroPython** as its internal scripting language; a **Lua 4** REPL and
-binding are included for backward compatibility with FEMM 4.2 Lua scripts. See
-<https://www.femm.info/doku/doku.php?id=micropython> and the femm-lua notes linked from the
-download page.
+FEMM 5 embeds **MicroPython**; it is the engine's native scripting language and what
+the user manual documents (Ch.3, `femm/docs/manual.md`). This project standardizes on it.
+
+### Embedded mode (primary): script runs *inside* FEMM
+
+```bash
+WINEPREFIX="$PWD/wineprefix" wine femm5/bin/femm_headless.exe -run examples/hello.py [args...]
+# GUI equivalent: wine femm5/bin/femm_gui.exe -run script.py
+# interactive:   wine femm5/bin/femm_headless.exe -i   (Python REPL)
+```
+
+- Inside the script the manual's commands (`newdocument`, `mi_addmaterial`, `mi_analyze`,
+  `mo_getpointvalues` …) are plain **global functions** — no imports, no `femm.` prefix.
+- `print()` goes to the wine console (it can appear after the engine's "Script complete"
+  line — output buffering, harmless).
+- Exit code: 0 on success, 1 if the script raises. Unix paths are accepted as arguments.
+- `--port N` still opens the TCP IPC server, so an embedded script can also be poked
+  externally.
+
+### External mode (keep for native-side analysis): pyfemm over TCP
+
+`./run-py.py examples/hello.py` — native Linux Python + `femm5/pyfemm/femm.py`, talking to
+a Wine-hosted `femm_headlessw` over TCP. Use when the *client* side needs real Python
+libraries (numpy, matplotlib) around the FEMM calls. Same command names as Ch.3 except they
+arrive as `femm.<name>`; the runner starts the session, so scripts must not call
+`femm.openfemm()`. `examples/hello.py` (external) and `examples/hello.lua` agree to the
+last digit.
+
+### Lua (legacy): see `run-lua.sh` — kept for FEMM 4.2 compatibility only
+
