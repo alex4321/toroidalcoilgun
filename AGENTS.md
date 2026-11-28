@@ -5,6 +5,10 @@
 Design and modeling of a **coilgun accelerator**: a **toroidal**, **low-current**, **low-voltage**
 coilgun. The core physics/magnetic modeling is done in **FEMM** (Finite Element Method Magnetics).
 
+## Notes
+
+When reading Markdown documents with images included or Mermaid diagrams - read both document + images.
+
 ## Ground rules for agents
 
 - **Modeling tool:** FEMM. Magnetic models (axisymmetric or planar) are authored as `.fem` files;
