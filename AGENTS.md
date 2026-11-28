@@ -32,7 +32,8 @@ coilgun. The core physics/magnetic modeling is done in **FEMM** (Finite Element 
 ## Layout
 
 - `docs/` — design notes and references (being filled in)
-- `femm/` — FEMM models (`.fem`) and Lua scripts (`.lua`) that set up and run them
+- `femm/` — FEMM models (`.fem`) and MicroPython scripts (`.py`) that set up and run them;
+  legacy Lua (`.lua`) kept for 4.2 compatibility; runners: `run-lua.sh`, `run-py.py`
 - `femm/docs/` — Markdown conversions of all FEMM 5 PDFs (manual, femm-lua, file formats,
   material data); index in `femm/docs/README.md`
 - `notebooks/` — Jupyter (Python) analysis and visualization of exported FEMM results
