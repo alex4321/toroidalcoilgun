@@ -9,11 +9,12 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.animation import FuncAnimation, PillowWriter  # noqa: E402
-from matplotlib.patches import Wedge  # noqa: E402
+from matplotlib.patches import Patch, Wedge  # noqa: E402
 
 from .config import Config  # noqa: E402
 
-STATE_COLOR = {"idle": "#c8c8c8", "on": "#1fa01f", "decay": "#e08a00"}
+# idle: no current; on: switches closed; decay: switches open, current still flowing
+STATE_COLOR = {"idle": "#c8c8c8", "on": "#1fa01f", "decay": "#d62728"}
 
 
 def _series(records, key):
@@ -88,7 +89,7 @@ def _frames_variable(records, dt, dt_active):
 
 
 def animate(records, cfg: Config, path: str | None, mode: str = "constant",
-            frames_dir: str | None = None, i_scale: float | None = None) -> int:
+            frames_dir: str | None = None) -> int:
     """Ring view + time traces with a cursor.
 
     mode "constant": every frame covers run.viz_const_dt_s of simulated time, so the ball moves
@@ -109,7 +110,6 @@ def animate(records, cfg: Config, path: str | None, mode: str = "constant",
         raise ValueError(f"unknown animation mode {mode!r}")
     frame_dt = [b["t"] - a["t"] for a, b in zip(frames, frames[1:])] + [0.0]
     R = cfg.ring.radius_m
-    i_scale = i_scale or max(1e-9, max(c["i"] for r in records for c in r["coils"]) if cfg.coils else 1)
     t_all = [r["t"] * 1000 for r in records]
     fig = plt.figure(figsize=(12, 6))
     fig.suptitle(f"{cfg.name} — {title}", fontsize=10)
@@ -151,7 +151,15 @@ def animate(records, cfg: Config, path: str | None, mode: str = "constant",
         wedges.append(w)
         tx, ty = xy(R * 1.2, c.angle_deg)
         ax_r.text(tx, ty, f"C{k + 1}", ha="center", va="center", fontsize=9)
-    ball, = ax_r.plot([], [], "o", color="#1a5f1a", ms=9)
+    decay = ("recuperating (current back to bus)" if cfg.electronics.topology == "C"
+             else "turning off (current through diode/clamp)")
+    ax_r.legend(handles=[Patch(color=STATE_COLOR["idle"], label="no current"),
+                         Patch(color=STATE_COLOR["on"], label="on"),
+                         Patch(color=STATE_COLOR["decay"], label=decay)],
+                loc="lower left", fontsize=8, frameon=False)
+    state_word = {"on": "on", "decay": "recuperating" if cfg.electronics.topology == "C"
+                  else "turning off"}
+    ball, = ax_r.plot([], [], "o", color="#1f3a93", ms=9)
     info = ax_r.text(0, 0, "", ha="center", va="center", fontsize=8.5, family="monospace")
 
     def draw(n):
@@ -160,13 +168,12 @@ def animate(records, cfg: Config, path: str | None, mode: str = "constant",
         ball.set_data([bx], [by])
         for w, c in zip(wedges, r["coils"]):
             w.set_color(STATE_COLOR[c["state"]])
-            w.set_alpha(0.35 + 0.65 * min(1.0, c["i"] / i_scale) if c["state"] != "idle" else 1)
         active = [c for c in r["coils"] if c["state"] != "idle"]
         lines = [f"t = {r['t'] * 1000:8.2f} ms   lap {r['lap']}/{cfg.ring.exit_after_laps}",
                  f"this frame: {frame_dt[n] * 1000:5.2f} ms",
                  f"v = {r['v']:6.3f} m/s  F = {r['f_mag']:+.3f} N",
                  f"bus {r['v_bus']:5.2f} V  src {r['i_src']:+5.2f} A"]
-        lines += [f"{c['name']} {c['state']:5s} {c['i']:5.2f} A x={c['x_mm']:+6.1f} mm"
+        lines += [f"{c['name']} {state_word[c['state']]} {c['i']:5.2f} A x={c['x_mm']:+6.1f} mm"
                   for c in active] or ["all coils idle"]
         if r["flag"]:
             lines.append("FLAG: coupled coils")
