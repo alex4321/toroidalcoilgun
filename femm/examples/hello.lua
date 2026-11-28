@@ -53,9 +53,10 @@ local ptype, freq, depth, unit = mo_getprobleminfo()
 print("solved: problemtype=" .. ptype .. " freq=" .. freq .. "Hz depth="
       .. depth .. "m unit=" .. unit .. "m")
 
--- No per-component getters in FEMM 5: mo_getpointvalues returns (Bx, By, Hx, Hy).
-local bx, by, hx, hy = mo_getpointvalues(20, 20)
-print("flux density at coil center: Bx=" .. bx .. " By=" .. by .. " T")
+-- mo_getpointvalues returns A, B1, B2, Sig, E, H1, H2, Je, Js, Mu1, Mu2, Pe, Ph, ff
+-- (manual Ch.3; Lua lets us bind just the leading ones).
+local av, b1, b2 = mo_getpointvalues(20, 20)
+print("at coil center: A=" .. av .. " Wb, Bx=" .. b1 .. " By=" .. b2 .. " T")
 local cur, volts, flux = mo_getcircuitproperties("coil")
 print("circuit 'coil': I=" .. cur .. " A, flux linkage=" .. flux .. " Wb-turns")
 print("=> DC self-inductance ~ " .. (flux / cur) .. " H (per model depth)")
