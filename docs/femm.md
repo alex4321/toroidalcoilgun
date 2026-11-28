@@ -265,9 +265,15 @@ tests/                  pytest: every module, analytic cases, one real FEMM swee
 ```
 
 `simulate()` runs the whole chain: FEMM tables (or cache) → simulation → `log.txt` (state at
-every logged instant plus events), `records.csv`, `summary.json`, `summary.png` and `shot.gif`.
-Logging is every 0.1 ms while any coil carries current and every 1 ms while coasting. Animation
-frames come every 1 ms and 10–20 ms respectively; `--frames` also writes each frame as a PNG.
+every logged instant plus events), `records.csv`, `summary.json`, `summary.png` and two
+animations. Logging is every 0.1 ms while any coil carries current and every 1 ms while coasting.
+- `shot_constant.gif`: every frame covers the same simulated time (5 ms), so the ball moves on
+  screen as it really does.
+- `shot_variable.gif`: 1 ms per frame while a coil is active, 10–20 ms while coasting. This is
+  slow motion around the pulses, so the ball seems to crawl near a coil and race between coils;
+  that is the frame timing, not the physics. Each frame shows the simulated time it covers.
+
+`--frames` also writes every frame of both as PNGs.
 
 How the pieces described above are implemented today:
 - The ball moving the coil in the FEMM model is done the other way round: the coil (with its

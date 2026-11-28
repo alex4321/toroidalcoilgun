@@ -57,12 +57,29 @@ def summary_plot(records, events, cfg: Config, path: str) -> None:
     plt.close(fig)
 
 
-def _frames(records, dt, dt_active):
+def _frames_constant(records, dt):
+    """The record closest to each multiple of dt: on-screen motion matches real motion."""
+    out, k, n = [], 0, len(records)
+    t_end = records[-1]["t"]
+    j = 0
+    while k * dt <= t_end:
+        target = k * dt
+        while j + 1 < n and abs(records[j + 1]["t"] - target) <= abs(records[j]["t"] - target):
+            j += 1
+        if not out or out[-1] is not records[j]:
+            out.append(records[j])
+        k += 1
+    if out[-1] is not records[-1]:
+        out.append(records[-1])
+    return out
+
+
+def _frames_variable(records, dt, dt_active):
     """One frame per dt while coasting, one per dt_active while any coil is active."""
     out, last = [], -1e9
     for r in records:
         busy = any(c["state"] != "idle" for c in r["coils"])
-        if r["t"] >= last + (dt_active if busy else dt):
+        if r["t"] >= last + (dt_active if busy else dt) - 1e-9:
             out.append(r)
             last = r["t"]
     if out[-1] is not records[-1]:
@@ -70,17 +87,32 @@ def _frames(records, dt, dt_active):
     return out
 
 
-def animate(records, cfg: Config, path: str | None, frames_dir: str | None = None,
-            i_scale: float | None = None) -> int:
-    """Ring view + time traces with a cursor (frame intervals: run.viz_dt_s / viz_dt_active_s).
+def animate(records, cfg: Config, path: str | None, mode: str = "constant",
+            frames_dir: str | None = None, i_scale: float | None = None) -> int:
+    """Ring view + time traces with a cursor.
 
+    mode "constant": every frame covers run.viz_const_dt_s of simulated time, so the ball moves
+                     on screen as it really does.
+    mode "variable": run.viz_dt_active_s per frame while any coil is active, run.viz_dt_s while
+                     coasting — slow motion around the pulses (each frame shows its own Δt).
     Writes a GIF to `path` and/or numbered PNGs to `frames_dir`. Returns the frame count.
     """
-    frames = _frames(records, cfg.run.viz_dt_s, cfg.run.viz_dt_active_s)
+    run = cfg.run
+    if mode == "constant":
+        frames = _frames_constant(records, run.viz_const_dt_s)
+        title = f"constant time: {run.viz_const_dt_s * 1000:g} ms of simulated time per frame"
+    elif mode == "variable":
+        frames = _frames_variable(records, run.viz_dt_s, run.viz_dt_active_s)
+        title = (f"variable time: {run.viz_dt_active_s * 1000:g} ms per frame while a coil is "
+                 f"active, {run.viz_dt_s * 1000:g} ms while coasting (slow motion near coils)")
+    else:
+        raise ValueError(f"unknown animation mode {mode!r}")
+    frame_dt = [b["t"] - a["t"] for a, b in zip(frames, frames[1:])] + [0.0]
     R = cfg.ring.radius_m
     i_scale = i_scale or max(1e-9, max(c["i"] for r in records for c in r["coils"]) if cfg.coils else 1)
     t_all = [r["t"] * 1000 for r in records]
     fig = plt.figure(figsize=(12, 6))
+    fig.suptitle(f"{cfg.name} — {title}", fontsize=10)
     ax_r = fig.add_axes([0.02, 0.05, 0.46, 0.9])
     ax_v = fig.add_axes([0.57, 0.56, 0.4, 0.38])
     ax_i = fig.add_axes([0.57, 0.1, 0.4, 0.38], sharex=ax_v)
@@ -122,7 +154,8 @@ def animate(records, cfg: Config, path: str | None, frames_dir: str | None = Non
     ball, = ax_r.plot([], [], "o", color="#1a5f1a", ms=9)
     info = ax_r.text(0, 0, "", ha="center", va="center", fontsize=8.5, family="monospace")
 
-    def draw(r):
+    def draw(n):
+        r = frames[n]
         bx, by = xy(R, r["angle_deg"])
         ball.set_data([bx], [by])
         for w, c in zip(wedges, r["coils"]):
@@ -130,6 +163,7 @@ def animate(records, cfg: Config, path: str | None, frames_dir: str | None = Non
             w.set_alpha(0.35 + 0.65 * min(1.0, c["i"] / i_scale) if c["state"] != "idle" else 1)
         active = [c for c in r["coils"] if c["state"] != "idle"]
         lines = [f"t = {r['t'] * 1000:8.2f} ms   lap {r['lap']}/{cfg.ring.exit_after_laps}",
+                 f"this frame: {frame_dt[n] * 1000:5.2f} ms",
                  f"v = {r['v']:6.3f} m/s  F = {r['f_mag']:+.3f} N",
                  f"bus {r['v_bus']:5.2f} V  src {r['i_src']:+5.2f} A"]
         lines += [f"{c['name']} {c['state']:5s} {c['i']:5.2f} A x={c['x_mm']:+6.1f} mm"
@@ -143,11 +177,11 @@ def animate(records, cfg: Config, path: str | None, frames_dir: str | None = Non
 
     if frames_dir:
         os.makedirs(frames_dir, exist_ok=True)
-        for n, r in enumerate(frames):
-            draw(r)
+        for n in range(len(frames)):
+            draw(n)
             fig.savefig(os.path.join(frames_dir, f"frame_{n:05d}.png"), dpi=80)
     if path:
-        anim = FuncAnimation(fig, lambda n: draw(frames[n]), frames=len(frames), blit=False)
+        anim = FuncAnimation(fig, draw, frames=len(frames), blit=False)
         anim.save(path, writer=PillowWriter(fps=20), dpi=70)
     plt.close(fig)
     return len(frames)

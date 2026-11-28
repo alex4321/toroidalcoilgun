@@ -36,7 +36,8 @@ def test_simulate_writes_logs_and_plots(toy_dict, tmp_path):
     res = simulate(toy_dict, str(tmp_path), tables={"short": CoilTable.synthetic()},
                    verbose=False)
     assert res.summary["outcome"] == "exit"
-    for k in ("log", "records", "summary", "summary_plot", "animation"):
+    for k in ("log", "records", "summary", "summary_plot", "animation_constant",
+              "animation_variable"):
         assert os.path.getsize(res.files[k]) > 0
     text = open(res.files["log"]).read()
     assert "EVENT exit" in text and "mech: lap 1/1" in text and "elec: bus" in text

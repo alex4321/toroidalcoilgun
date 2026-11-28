@@ -113,7 +113,8 @@ class RunSpec:
     dt_max_s: float = 2e-4
     dt_min_s: float = 2e-7
     di_frac: float = 0.01           # max current change per step, fraction of V_oc/R
-    viz_dt_s: float = 0.01          # animation frame interval while coasting
+    viz_const_dt_s: float = 0.005   # constant-time animation: simulated time per frame
+    viz_dt_s: float = 0.01          # variable-time animation: frame interval while coasting
     viz_dt_active_s: float = 1e-3   # … and while any coil is active
 
 

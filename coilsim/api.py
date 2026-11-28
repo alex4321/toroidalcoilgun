@@ -28,9 +28,10 @@ def simulate(cfg, out_dir: str | None = None, *, visualize: bool = True,
     """Run one shot.
 
     cfg        Config, dict, or path to a JSON config (see configs/).
-    out_dir    if given: log.txt, records.csv, summary.json, summary.png, shot.gif go here.
+    out_dir    if given: log.txt, records.csv, summary.json, summary.png, shot_constant.gif
+               and shot_variable.gif go here.
     tables     coil-type name → CoilTable; built with FEMM (or read from cache) when omitted.
-    frames_dir also write every animation frame as a PNG.
+    frames_dir also write every animation frame as a PNG (into constant/ and variable/).
     """
     cfg = config_mod.load(cfg)
     say = print if verbose else (lambda *a: None)
@@ -81,7 +82,11 @@ def simulate(cfg, out_dir: str | None = None, *, visualize: bool = True,
             from .viz import animate, summary_plot
             f["summary_plot"] = os.path.join(out_dir, "summary.png")
             summary_plot(res.records, res.events, cfg, f["summary_plot"])
-            f["animation"] = os.path.join(out_dir, "shot.gif")
-            nfr = animate(res.records, cfg, f["animation"], frames_dir)
-            say(f"wrote {out_dir}/ (log, records, summary, {nfr}-frame animation)")
+            counts = []
+            for mode in ("constant", "variable"):
+                f[f"animation_{mode}"] = os.path.join(out_dir, f"shot_{mode}.gif")
+                counts.append(animate(res.records, cfg, f[f"animation_{mode}"], mode,
+                                      os.path.join(frames_dir, mode) if frames_dir else None))
+            say(f"wrote {out_dir}/ (log, records, summary, animations: {counts[0]} frames "
+                f"constant-time, {counts[1]} frames variable-time)")
     return result
