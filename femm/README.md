@@ -43,6 +43,11 @@ installer downloaded from the FEMM site:
 
 If the file is missing, download it into this directory and re-run `./setup-wine.sh`.
 
+## Documentation
+
+Full Markdown conversions of all FEMM 5 PDFs (user's manual, femm-lua, OctaveFEMM, file
+formats, material data) are in [`docs/`](docs/README.md). Start with the index there.
+
 ## Note on FEMM 5 scripting
 
 FEMM 5 embeds **MicroPython** as its internal scripting language; a **Lua 4** REPL and
