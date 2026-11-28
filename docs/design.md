@@ -19,6 +19,27 @@ Here I think about construction more similar to "normal" non-linear electric mot
 ([SVG](resources/toroid_layout.svg).)
 The coil count (8) and spacing are schematic — details may change.
 
+**Dense variant.** The same 8 coils, but each one long (~36° of arc, ~80 mm along the tube
+centreline), so together they cover the whole ring except the lock zone. Neighbouring coils sit
+~3° apart and their fields overlap, so the models need the two-coil table (see [femm.md](femm.md))
+rather than single-coil forces added together.
+
+![Toroidal coilgun layout, dense variant](resources/toroid_layout_dense.png)
+
+([SVG](resources/toroid_layout_dense.svg).)
+
+Caveat, to be checked with the FEMM force table: covering the ring does not by itself mean pushing
+all the time. The force on a ferromagnetic ball is F = ½·i²·dL/dx, which is non-zero only where the
+field changes along the tube. That is near a coil's **ends**, roughly within one coil radius of
+them. Deep inside a long coil the field is uniform, so the ball coasts.
+- **Longer coils** give the same number of push zones: one entry per coil, 8 per lap. They also
+  have higher L, so more stored energy to handle at each switch-off, and more copper resistance.
+- **Their upside:** each coil can be switched off anywhere in its uniform middle, before the ball
+  nears its far end. That gives far more time for turn-off than short coils, so the turn-off
+  speed matters much less.
+- **To push for most of the lap,** the ring needs **more push zones**: many shorter coils at a
+  pitch of ~2–3 ball diameters, ~25–30 mm, which means roughly 25–30 coils on this ring.
+
 **Lock behaviour.** The lock sits over the barrel mouth and is **normally closed**: it completes
 the outer wall of the toroid, so the projectile keeps circulating while the coils accelerate it.
 When the exit condition is met (e.g. target speed reached, projectile at the right phase),
