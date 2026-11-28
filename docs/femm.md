@@ -245,36 +245,74 @@ State: arc position s, speed v, and for each coil its flux linkage λ_k, plus V_
 | Ring curvature, off-axis ball | small force error | the planar side study gives the bound |
 | Coil heating (R rises) | less current late in a shot | R(T) from an energy-per-coil estimate; refine later |
 
-## Suggested layout
+## Implementation (current state)
 
 ```
-params/                 shared JSON: wire, coil types (with outer core), projectile, tube,
-                        ring (coil instances), electronics, controller, run
-femm/coilgun/           MicroPython modules imported by FEMM scripts (geometry builders, materials)
-femm/build_coil_table.py   coil type → data/tables/<hash>/single.csv, pair.csv
-femm/render_snapshot.py    one state → field PNG
-sim/                    native Python: wrapper (params, table cache, calls FEMM), tables
-                        (load + interpolate/invert), circuit, mechanics, controller, checks,
-                        run.py → data/runs/<name>.npz
-notebooks/              visualization: plots, ring animation, parameter sweeps
+configs/*.json          shot configurations: coil types (with outer core), coil instances,
+                        projectile, tube, ring, electronics, start, table sweep, run settings
+femm/coil_table.py      MicroPython, inside FEMM: one coil type → single-coil sweep CSV
+coilsim/                native Python:
+  config.py               JSON → dataclasses + validation
+  winding.py              turns, resistance (and Wheeler L as a check) from geometry + wire
+  femm_tables.py          wrapper: table job, cache data/tables/<hash>/, runs FEMM when missing
+  table.py                CoilTable: bilinear in F/i² and λ/i, mirrored half sweep, coenergy
+  ring.py, mechanics.py   1D ring geometry; wall load, rolling resistance, air drag
+  circuit.py              coil drive for options A / B / C, source with R_int and I_max
+  simulator.py            coupled RK4 loop, position-window controller, lock, checks, ledger
+  logs.py, viz.py         text log, records CSV, summary plot, ring animation
+  api.py                  simulate(config, out_dir) — the one entry point
+tests/                  pytest: every module, analytic cases, one real FEMM sweep
 ```
 
-The FEMM-side code stays MicroPython, per AGENTS.md. The simulator is native Python with numpy and
-scipy, since it never runs inside FEMM. If we keep this, AGENTS.md and `requirements.txt` need that
-line added.
+`simulate()` runs the whole chain: FEMM tables (or cache) → simulation → `log.txt` (state at
+every logged instant plus events), `records.csv`, `summary.json`, `summary.png` and `shot.gif`.
+Logging is every 0.1 ms while any coil carries current and every 1 ms while coasting. Animation
+frames come every 1 ms and 10–20 ms respectively; `--frames` also writes each frame as a PNG.
+
+How the pieces described above are implemented today:
+- The ball moving the coil in the FEMM model is done the other way round: the coil (with its
+  outer core) moves and the ball stays on the axis, so the axis boundary is never torn.
+- **Controller:** fixed position windows per coil (`on_x_mm` … `off_x_mm` in the coil's local x),
+  i.e. ideal sensors with no speed-dependent advance. No PWM / current limiting yet.
+- **Single-coil tables only.** The pair table (section 1b) is not built yet. The active-coil check
+  is in place and flags any moment when two coils carry current within reach of the ball.
+- **Energy ledger** uses W = i·λ − W′ from the table. It closes to ≲ 0.05 % on the FEMM tables,
+  which also confirms that FEMM's stress-tensor force agrees with its flux linkage.
+- Not yet: field snapshots, coil heating, ball eddy currents, skid after pulses, air column.
+
+### First results (2026-11-29)
+
+All three use the same short coil: 20 mm long, winding r = 7.05–15 mm (on the 11.1 mm bore
+tube), 0.5 mm wire → 504 turns, 3.0 Ω. FEMM gives L = 2.93 mH with the ball far away (Wheeler 2.94 mH) and 3.64 mH with
+the ball centred. The other settings: 22 V bus, option C, 5 g steel ball starting at rest,
+on/off at x = −25 / −3 mm, exit after 5 laps.
+
+| Config | Ring | Coils | Pulses | Exit speed | Time | Efficiency (KE / source) |
+|---|---|---|---|---|---|---|
+| `toy2` | R = 0.25 m | 2 | 10 | 6.0 m/s | 1.93 s | 1.0 % |
+| `ring4` | R = 0.25 m | 4 | 20 | 8.0 m/s | 1.52 s | 1.4 % |
+| `ring8` | R = 0.125 m | 8 | 40 | 10.6 m/s | 0.59 s | 1.9 % |
+
+What they show (sensible, not optimised):
+- Each pulse adds less speed as the ball gets faster, because it spends less time in the coil.
+- Almost all input energy goes into the coil's I²R. The coil is a slow, high-L/R design
+  (τ ≈ 1 ms), and it is held on for the whole window, so the current flows long before and
+  after the ball is in the strong-force region. This is the obvious target for tuning.
+- With the fixed −3 mm switch-off, the current reaches zero 1–4 mm *past* the coil centre at
+  the higher speeds (suck-back begins). A speed-dependent switch-off advance is needed.
 
 ## Milestones
 
-1. **Coil sanity.** One coil, no projectile: L from FEMM vs. Wheeler (as `examples/solenoid.py`
+1. ✅ **Coil sanity.** One coil, no projectile: L from FEMM vs. Wheeler (as `examples/solenoid.py`
    does), and R and N from our wire calculation.
-2. **Force table.** Add the ball and run the sweep. Check that F ≈ ½·i²·dL/dx in the linear
+2. ✅ **Force table.** Add the ball and run the sweep. Check that F ≈ ½·i²·dL/dx in the linear
    (unsaturated) region, and look at F(x) for a few currents.
 3. **Coil pair.** Two-coil sweep at the chosen pitch. Measure the cross term and M₁₂ against
    the single-coil sum, and compare the two winding polarities.
-4. **Single pass.** One coil, ball starting at rest or at a given speed, option A vs. C. This
+4. ✅ (synthetic table, in tests) **Single pass.** One coil, ball starting at rest or at a given speed, option A vs. C. This
    should reproduce the suck-back difference from [electronics.md](electronics.md). Spot-check
    one instant against a direct FEMM solve.
-5. **Full ring.** All coils with the pre-coded schedule, friction and air drag. Compare the spin-up
+5. ✅ (first version: `toy2`, `ring4`, `ring8`) **Full ring.** All coils with the pre-coded schedule, friction and air drag. Compare the spin-up
    curve with the estimates in [design.md](design.md).
 6. **Sweeps.** Coil length / turns / spacing, bus voltage and turn-off option vs. final speed and
    efficiency.

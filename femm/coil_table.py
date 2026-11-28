@@ -1,0 +1,113 @@
+# coil_table.py — single-coil force / flux-linkage table (FEMM 5 embedded MicroPython).
+#
+#   ./run-py.py coil_table.py job.json
+#
+# job.json (lengths in mm, currents in A) is written by the native wrapper
+# (coilsim/femm_tables.py):
+#   coil:  r_in, r_out, length, turns, wire_d          (wire_d = bare copper diameter)
+#   core:  null, or {material, r_in, r_out, length, cap}  outer core: shell + optional end caps
+#   ball:  radius, material                             (material from FEMM's library)
+#   x:     ball positions relative to the coil centre (axial, +x = travel direction)
+#   i:     coil currents
+#   out:   CSV path; rows x_mm, i_A, force_N, flux_Wb
+#
+# Axisymmetric: r horizontal, z = tube axis. The ball stays at z = 0 on the axis and the coil
+# (with its outer core) is moved instead: the ball's nodes sit on the r = 0 axis, the coil's do
+# not, so moving the coil never tears the axis boundary. Ball at local x  <=>  coil centre at
+# z = -x.
+import sys, json, time
+
+job = json.load(open(sys.argv[-1]))  # argv: [exe?, script, job.json]
+coil, core, ball = job["coil"], job.get("core"), job["ball"]
+xs, cur = job["x"], job["i"]
+
+COIL_GROUP, BALL_GROUP = 1, 2
+travel = max(abs(x) for x in xs)
+half = max(coil["length"], core["length"] if core else 0) / 2
+r_max = core["r_out"] if core else coil["r_out"]
+R_dom = travel + half + 4 * r_max            # ABC radius: everything stays well inside
+
+newdocument(0)
+mi_probdef(0, "millimeters", "axi", 1e-8, 0, 30)
+mi_addmaterial("Air", 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0)
+mi_addmaterial("Winding", 1, 1, 0, 0, 58, 0, 0, 1, 3, 0, 0, 1, coil["wire_d"])
+mi_getmaterial(ball["material"])
+if core:
+    mi_getmaterial(core["material"])
+mi_addcircprop("coil", 0, 1)
+
+
+def block(r, z, material, mesh, circuit="<None>", group=0, turns=0):
+    mi_addblocklabel(r, z)
+    mi_selectlabel(r, z)
+    mi_setblockprop(material, 0 if mesh else 1, mesh, circuit, 0, group, turns)
+    mi_clearselected()
+
+
+# coil cross-section at z = 0 for now
+L2 = coil["length"] / 2
+mi_drawrectangle(coil["r_in"], -L2, coil["r_out"], L2)
+mi_selectrectangle(coil["r_in"] - 1e-3, -L2 - 1e-3, coil["r_out"] + 1e-3, L2 + 1e-3, 4)
+mi_setgroup(COIL_GROUP)
+mi_clearselected()
+block((coil["r_in"] + coil["r_out"]) / 2, 0, "Winding", 0, "coil", COIL_GROUP, coil["turns"])
+
+if core:
+    # outer core: shell around the winding, optional end caps reaching down to the coil bore
+    c2 = core["length"] / 2
+    if core.get("cap"):
+        r_bore = coil["r_in"]
+        pts = [(core["r_out"], -c2), (core["r_out"], c2), (r_bore, c2), (r_bore, c2 - core["cap"]),
+               (core["r_in"], c2 - core["cap"]), (core["r_in"], -c2 + core["cap"]),
+               (r_bore, -c2 + core["cap"]), (r_bore, -c2)]
+    else:
+        pts = [(core["r_out"], -c2), (core["r_out"], c2), (core["r_in"], c2), (core["r_in"], -c2)]
+    for k in range(len(pts)):
+        mi_addnode(*pts[k])
+    for k in range(len(pts)):
+        mi_addsegment(*pts[k], *pts[(k + 1) % len(pts)])
+    mi_selectrectangle(min(p[0] for p in pts) - 1e-3, -c2 - 1e-3, core["r_out"] + 1e-3, c2 + 1e-3, 4)
+    mi_setgroup(COIL_GROUP)
+    mi_clearselected()
+    block((core["r_in"] + core["r_out"]) / 2, 0, core["material"], 0, group=COIL_GROUP)
+
+# ball: half-disc on the axis, centred at z = 0
+rb = ball["radius"]
+mi_addnode(0, -rb)
+mi_addnode(0, rb)
+mi_addarc(0, -rb, 0, rb, 180, 2)
+mi_addsegment(0, -rb, 0, rb)
+block(rb / 2, 0, ball["material"], rb / 10, group=BALL_GROUP)
+
+mi_makeABC(7, R_dom, 0, 0, 0)
+block(r_max + 2, R_dom / 2, "Air", 0)
+mi_saveas(job["out"][:-4] + ".fem")
+
+t0 = time.time()
+z_coil = 0.0
+rows = []
+for x in xs:
+    mi_selectgroup(COIL_GROUP)
+    mi_movetranslate(0, -x - z_coil)
+    mi_clearselected()
+    z_coil = -x
+    for i in cur:
+        if i == 0:
+            rows.append((x, 0.0, 0.0, 0.0))
+            continue
+        mi_modifycircprop("coil", 1, i)
+        mi_analyze(1)
+        mi_loadsolution()
+        mo_groupselectblock(BALL_GROUP)
+        fz = mo_blockintegral(19)
+        mo_clearblock()
+        flux = mo_getcircuitproperties("coil")[2]
+        rows.append((x, i, fz, flux))
+    print("x = %.2f mm done (%.1f s)" % (x, time.time() - t0))
+
+f = open(job["out"], "w")
+f.write("x_mm,i_A,force_N,flux_Wb\n")
+for r in rows:
+    f.write("%.6g,%.6g,%.9g,%.9g\n" % r)
+f.close()
+print("wrote %d rows to %s in %.1f s" % (len(rows), job["out"], time.time() - t0))

@@ -67,3 +67,7 @@ Thumbs.db
 .vscode/
 *.swp
 *.swo
+
+# Simulator outputs (regenerated): FEMM table cache and shot runs
+data/
+runs/

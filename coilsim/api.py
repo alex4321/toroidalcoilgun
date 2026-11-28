@@ -1,0 +1,87 @@
+"""One call for a whole shot: config in → FEMM tables → simulation → logs and plots out."""
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass, field
+
+from . import config as config_mod
+from .femm_tables import DEFAULT_CACHE, get_table
+from .logs import format_event, format_record, write_records_csv
+from .simulator import Simulator
+from .table import CoilTable
+from .winding import wheeler_inductance, winding
+
+
+@dataclass
+class ShotResult:
+    summary: dict
+    records: list
+    events: list
+    lines: list = field(default_factory=list)      # the merged, human-readable log
+    files: dict = field(default_factory=dict)      # what was written to out_dir
+
+
+def simulate(cfg, out_dir: str | None = None, *, visualize: bool = True,
+             tables: dict[str, CoilTable] | None = None, cache_dir: str = DEFAULT_CACHE,
+             frames_dir: str | None = None, verbose: bool = True) -> ShotResult:
+    """Run one shot.
+
+    cfg        Config, dict, or path to a JSON config (see configs/).
+    out_dir    if given: log.txt, records.csv, summary.json, summary.png, shot.gif go here.
+    tables     coil-type name → CoilTable; built with FEMM (or read from cache) when omitted.
+    frames_dir also write every animation frame as a PNG.
+    """
+    cfg = config_mod.load(cfg)
+    say = print if verbose else (lambda *a: None)
+    setup = []
+    if tables is None:
+        tables = {}
+        for name, ct in cfg.coil_types.items():
+            if any(c.type == name for c in cfg.coils):
+                tables[name] = get_table(cfg, ct, cache_dir, log=say)
+    for name, tab in tables.items():
+        ct = cfg.coil_types[name]
+        w = winding(ct)
+        line = (f"coil type {name!r}: N={w.turns}, R={w.resistance:.3f} Ω, "
+                f"L(ball far)={tab.inductance(tab.x0, tab.i_top) * 1e3:.3f} mH "
+                f"(Wheeler {wheeler_inductance(ct, w) * 1e3:.3f} mH), "
+                f"L(ball centred)={tab.inductance(0.0, tab.i_top) * 1e3:.3f} mH, "
+                f"peak force at {tab.i_top:.2f} A: "
+                f"{max(abs(tab.eval(x, tab.i_top)[0]) for x in tab.x):.3f} N, "
+                f"reach ±{tab.x_reach * 1000:.0f} mm")
+        setup.append(line)
+        say(line)
+
+    res = Simulator(cfg, tables).run()
+    s = res.summary
+    say(f"{cfg.name}: {s['outcome']} after {s['t_end_s']:.3f} s, {s['laps']} laps, "
+        f"v_end={s['v_end']:.3f} m/s, efficiency={100 * (s['efficiency'] or 0):.2f} %, "
+        f"ledger error ≤ {100 * s['ledger_error_max']:.3f} %, {s['steps']} steps")
+
+    # merged log: records and events in time order
+    n = cfg.ring.exit_after_laps
+    items = [(r["t"], 1, format_record(r, n)) for r in res.records]
+    items += [(e.t, 0, format_event(e)) for e in res.events]
+    lines = setup + [l for _, _, l in sorted(items, key=lambda x: (x[0], x[1]))]
+    result = ShotResult(s, res.records, res.events, lines)
+
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+        f = result.files
+        f["log"] = os.path.join(out_dir, "log.txt")
+        with open(f["log"], "w") as fh:
+            fh.write("\n".join(lines) + "\n")
+        f["records"] = os.path.join(out_dir, "records.csv")
+        write_records_csv(res.records, f["records"])
+        f["summary"] = os.path.join(out_dir, "summary.json")
+        with open(f["summary"], "w") as fh:
+            json.dump(s | {"config": cfg.to_dict()}, fh, indent=1, default=str)
+        if visualize:
+            from .viz import animate, summary_plot
+            f["summary_plot"] = os.path.join(out_dir, "summary.png")
+            summary_plot(res.records, res.events, cfg, f["summary_plot"])
+            f["animation"] = os.path.join(out_dir, "shot.gif")
+            nfr = animate(res.records, cfg, f["animation"], frames_dir)
+            say(f"wrote {out_dir}/ (log, records, summary, {nfr}-frame animation)")
+    return result

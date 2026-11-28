@@ -30,6 +30,10 @@ When reading Markdown documents with images included or Mermaid diagrams - read 
     Lua 4 quirks if you must touch it: no `local function`, no `#` operator.
   - **Python for analysis** — Jupyter/notebooks for visualizing exported results (the
     `notebooks/` area); modeling scripts themselves stay in MicroPython per the above.
+  - **Native Python for the shot simulator** (`coilsim/`, decision 2026-11-29) — it never runs
+    inside FEMM: it calls FEMM (MicroPython `femm/coil_table.py`) only to build per-coil-type
+    tables, then integrates circuits + mechanics itself. Uses numpy / matplotlib; tests with
+    pytest. Design: [docs/femm.md](docs/femm.md).
 - **Dependencies:** keep `requirements.txt` minimal; add entries only when actually used.
 - **Docs:** markdown notes live in `docs/`; keep them updated when design decisions change.
 
@@ -41,3 +45,18 @@ When reading Markdown documents with images included or Mermaid diagrams - read 
 - `femm/docs/` — Markdown conversions of all FEMM 5 PDFs (manual, femm-lua, file formats,
   material data); index in `femm/docs/README.md`
 - `notebooks/` — Jupyter (Python) analysis and visualization of exported FEMM results
+- `coilsim/` — native-Python shot simulator; entry point `coilsim.api.simulate(config, out_dir)`
+  or `python -m coilsim configs/<name>.json`
+- `configs/` — shot configurations (JSON); `tests/` — pytest (`-m "not femm"` skips the
+  FEMM integration test)
+- `data/tables/` (FEMM table cache) and `runs/` (shot outputs) are generated, not tracked
+
+## Running
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python -m pytest
+.venv/bin/python -m coilsim configs/toy2.json     # → runs/toy2/: log.txt, records.csv, summary.json, summary.png, shot.gif
+```
+
+Write unit tests (pytest) for new physics before building on it.
