@@ -45,6 +45,9 @@ profile_default/
 ipython_config.py
 .pyipynb
 
+# FEMM via Wine (prefix is a throwaway sandbox; installer comes from femm.info, see femm/README.md)
+femm/wineprefix/
+femm/*.exe
 # FEMM simulation artifacts (.fem models are source — keep them tracked; ignore lock/temp files)
 ~$*.fem
 *.exporttmp
