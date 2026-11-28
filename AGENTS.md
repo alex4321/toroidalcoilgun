@@ -13,8 +13,8 @@ coilgun. The core physics/magnetic modeling is done in **FEMM** (Finite Element 
   Do not introduce high-voltage/high-current assumptions into models or scripts without a stated reason.
 - **Languages (decision 2026-11-28: MicroPython is primary, not Lua):**
   - **MicroPython is the primary scripting language** — FEMM 5's embedded engine. Scripts run
-    *inside* FEMM: `wine femm5/bin/femm_headless.exe -run script.py` (commands from manual
-    Ch.3 are global functions; no imports). Details in [femm/README.md](femm/README.md).
+    *inside* FEMM via `femm/run-py.py script.py` (commands from manual Ch.3 are global
+    functions; no imports). Details in [femm/README.md](femm/README.md).
     The command reference is [manual Ch.3](femm/docs/manual.md); the full command vocabulary
     is enumerable from `femm5/mfiles/` (one `.m` per command).
   - **pyfemm (external Python client, over TCP)** — via `femm/run-py.py`, native Python talking
