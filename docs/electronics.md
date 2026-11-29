@@ -326,6 +326,19 @@ verify timing and turn-off behaviour before designing a proper board.
 - **Models:** pre-coded timing — a schedule of (coil, t_on, t_off) per lap, or switching
   triggered from the simulated projectile position (an ideal sensor). Good enough to find
   coil and pulse parameters.
+- **A fixed schedule is exact but brittle** (simulator finding). Any position-based switching
+  can be written as a schedule of times, and replaying one reproduces its run to 6 digits.
+  But it fits only the exact conditions it was computed for:
+  - A ball that arrives late meets a switch-off that is early relative to it, gets less push,
+    and arrives later still. With coils on long before the ball arrives, the error grows ~4×
+    per pulse.
+  - Same schedule, bus 22.0 → 21.9 V: exit speed 6.3 → 1.7 m/s; rolling resistance +3 %:
+    6.3 → 2.6 m/s. With position-triggered switching (sensors): 6.29 and 6.31 m/s.
+  - So the real device needs closed-loop timing. In the models, regenerate a schedule after
+    every parameter change.
+- **Sensor and MCU delays are not critical.** About 10 µs of gate latency is 0.1 mm at
+  10 m/s. Each coil acts on a fresh measurement, so small delays do not compound the way a
+  fixed schedule's errors do.
 - **Real device:** optical gates per coil (LED + photodiode across the tube; the plastic/epoxy
   tube needs a window or slot). The controller computes speed from gate-to-gate time and
   schedules each coil's on/off, like a brushless motor controller.
@@ -339,3 +352,37 @@ verify timing and turn-off behaviour before designing a proper board.
   higher clamp voltage pay off?).
 - Eddy-current losses in the steel ball and in any conductive parts near the coils
   (the tube itself should be non-conductive: plastic/epoxy).
+
+## In the simulator
+
+The shot simulator (`coilsim/`) models the pieces above: the abstract source (with state of
+charge and a limit on recuperated current), the bus capacitor with an optional TVS or brake
+clamp, options A / B / C including their freewheel paths for PWM current regulation, switch
+delay, V_f(I), coil heating with the wire material's properties, and a stress check of peaks
+against part ratings. The table of parameters, what is left out and a first example run
+(`configs/ring8_realistic.json`) are in [femm.md](femm.md), section "Electronics model".
+
+### Findings so far
+
+From the example coil (2.85 Ω, 2.7 mH, 468 turns of 0.5 mm copper) on a 22 V bus, option C:
+
+- **Demand is small at this stage.** Peak coil and battery current is ~7.5 A, and the average
+  draw is 5–27 W (8-coil ring: 16 J in 0.6 s). The coil limits its own current through its
+  resistance, so PWM is not needed for it. It becomes necessary for the low-resistance coils
+  a stronger design needs (e.g. the 0.1 Ω example above). A 5 A limit cost ~20 % of the exit
+  speed (10.5 → 8.5 m/s): less current, less force.
+- **Recuperated energy is mostly reused by the next coil.** Each turn-off returns ~40 mJ
+  (½·L·I²). With a 2.2 mF bus capacitor that raises the bus by only ~0.4 V, and the next coil
+  draws it back out. So a battery or BMS that refuses charge is no problem at this pulse rate.
+  With only 100 µF and no way back into the battery, one turn-off pushed the bus above 40 V.
+  Sizing rule for one pulse's energy E without a return path:
+  C ≥ 2·E / (V_max² − V_bus²), e.g. 40 mJ, 22 → 26 V: ≥ 0.42 mF. Otherwise fit a TVS or a
+  brake chopper; both were simulated and hold the bus near their threshold.
+- **Switch voltages match the analysis.** Off-state MOSFET voltage: A and C ≈ V_bus + V_D
+  (22.9 V peak in the runs); B ≈ V_bus + V_z + V_D ≈ 52.7 V → a 60–80 V part, as above.
+- **Switch delay** of ~1 µs is negligible. 100 µs makes the PWM current overshoot its band by
+  more than 0.1 A.
+- **Coil heating.** The example coil holds ~57 g of copper, ~22 J/K. Short pulses warm it by
+  ~0.1–0.3 °C per shot; a coil held on for ~1 s (the `*_long` runs) by ~8 °C. The resistance
+  follows at +0.39 %/°C. Matters for repeated fire, and for aluminium wire (1.6× the
+  resistance, a third of the mass).

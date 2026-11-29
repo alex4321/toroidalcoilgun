@@ -24,7 +24,7 @@ from PIL import Image  # noqa: E402
 from .config import Config  # noqa: E402
 
 # idle: no current; on: switches closed; decay: switches open, current still flowing
-STATE_COLOR = {"idle": "#c8c8c8", "on": "#1fa01f", "decay": "#d62728"}
+STATE_COLOR = {"idle": "#c8c8c8", "on": "#1fa01f", "freewheel": "#8fd68f", "decay": "#d62728"}
 DPI = 70            # 12 × 6 in → 840 × 420 px
 FPS = 20
 PNG_DPI = 80        # frames_dir PNGs: 960 × 480 px
@@ -119,11 +119,15 @@ class Scene:
         c_topology = cfg.electronics.topology == "C"
         decay = ("recuperating (current back to bus)" if c_topology
                  else "turning off (current through diode/clamp)")
-        ax_r.legend(handles=[Patch(color=STATE_COLOR["idle"], label="no current"),
-                             Patch(color=STATE_COLOR["on"], label="on"),
-                             Patch(color=STATE_COLOR["decay"], label=decay)],
-                    loc="lower left", fontsize=8, frameon=False)
-        self.state_word = {"on": "on", "decay": "recuperating" if c_topology else "turning off"}
+        handles = [Patch(color=STATE_COLOR["idle"], label="no current"),
+                   Patch(color=STATE_COLOR["on"], label="on")]
+        if cfg.electronics.i_limit is not None:
+            handles.append(Patch(color=STATE_COLOR["freewheel"],
+                                 label="on, freewheeling (current regulation)"))
+        handles.append(Patch(color=STATE_COLOR["decay"], label=decay))
+        ax_r.legend(handles=handles, loc="lower left", fontsize=8, frameon=False)
+        self.state_word = {"on": "on", "freewheel": "freewheel",
+                           "decay": "recuperating" if c_topology else "turning off"}
         self.ball, = ax_r.plot([], [], "o", color="#1f3a93", ms=9, animated=True)
         self.info = ax_r.text(0, 0, "", ha="center", va="center", fontsize=8.5,
                               family="monospace", animated=True)

@@ -1,7 +1,8 @@
 import pytest
 
-from coilsim.circuit import DECAY, IDLE, ON, coil_drive, source_current
-from coilsim.config import Electronics
+from coilsim.circuit import (DECAY, FREEWHEEL, IDLE, ON, clamp_current, coil_drive, diode_drop,
+                             open_circuit_voltage, source_current, switch_off_voltage)
+from coilsim.config import BusClamp, Electronics
 
 
 def el(topology):
@@ -47,3 +48,63 @@ def test_source_current_limits():
     assert source_current(e, 21.0) == pytest.approx(20.0)
     assert source_current(e, 10.0) == 40.0       # limited to I_max
     assert source_current(e, 30.0) == -40.0      # charging, also limited
+
+
+# -- freewheel (PWM off phase), diode V_f(I), switch stress ------------------------------------
+
+
+def test_freewheel_voltages():
+    i = 5.0
+    assert coil_drive(el("A"), FREEWHEEL, i, 22.0).v_coil == pytest.approx(-0.7)
+    assert coil_drive(el("B"), FREEWHEEL, i, 22.0).v_coil == pytest.approx(-30.7)   # via the clamp
+    c = coil_drive(el("C"), FREEWHEEL, i, 22.0)
+    assert c.v_coil == pytest.approx(-(0.7 + 0.01 * i))           # Q1 + D2: almost zero
+    assert c.i_bus == 0                                           # nothing to or from the bus
+
+
+@pytest.mark.parametrize("top", ["A", "B", "C"])
+def test_freewheel_power_balance(top):
+    i = 5.0
+    d = coil_drive(el(top), FREEWHEEL, i, 22.0)
+    assert -d.v_coil * i == pytest.approx(d.p_diode + d.p_switch - 22.0 * d.i_bus)
+
+
+def test_diode_drop_grows_with_current():
+    e = Electronics(v_diode=0.6, r_diode=0.02)
+    assert diode_drop(e, 0.0) == pytest.approx(0.6)
+    assert diode_drop(e, 10.0) == pytest.approx(0.8)
+    assert coil_drive(e, DECAY, 10.0, 22.0).v_coil == pytest.approx(-(22.0 + 1.6))
+
+
+def test_switch_off_voltage():
+    assert switch_off_voltage(el("A"), 22.0, 5.0) == pytest.approx(22.7)
+    assert switch_off_voltage(el("B"), 22.0, 5.0) == pytest.approx(52.7)   # needs a 60–80 V part
+    assert switch_off_voltage(el("C"), 22.0, 5.0) == pytest.approx(22.7)
+
+
+# -- source: state of charge, recuperation limit; bus clamp ------------------------------------
+def test_open_circuit_voltage_linear_in_charge():
+    e = Electronics(v_oc=25.2, capacity_ah=1.0, v_oc_empty=18.0)
+    assert open_circuit_voltage(e, 0.0) == pytest.approx(25.2)
+    assert open_circuit_voltage(e, 1800.0) == pytest.approx(21.6)        # half of 1 Ah
+    assert open_circuit_voltage(Electronics(v_oc=22.0), 1e6) == 22.0     # no capacity: fixed
+
+
+def test_sink_limit():
+    e = Electronics(v_oc=22, r_int=0.05, i_max=40, i_sink_max=2.0)
+    assert source_current(e, 21.0) == pytest.approx(20.0)                # drawing: unaffected
+    assert source_current(e, 23.0) == pytest.approx(-2.0)                # taking back: limited
+    assert source_current(Electronics(i_sink_max=0.0), 30.0) == 0.0      # BMS blocks charging
+
+
+def test_tvs_clamp():
+    e = Electronics(bus_clamp=BusClamp(type="tvs", v_on=27.0, r=0.1))
+    assert clamp_current(e, 26.0, False) == 0.0
+    assert clamp_current(e, 28.0, False) == pytest.approx(10.0)
+
+
+def test_brake_clamp():
+    e = Electronics(bus_clamp=BusClamp(type="brake", v_on=27.0, v_off=25.0, r=5.0))
+    assert clamp_current(e, 28.0, False) == 0.0                          # switch state decides
+    assert clamp_current(e, 28.0, True) == pytest.approx(5.6)
+    assert clamp_current(Electronics(), 50.0, True) == 0.0               # no clamp fitted

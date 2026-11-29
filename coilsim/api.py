@@ -69,6 +69,18 @@ def simulate(cfg, out_dir: str | None = None, *, visualize: bool = True,
         f"v_end={s['v_end']:.3f} m/s, efficiency={100 * (s['efficiency'] or 0):.2f} %, "
         f"a coil on {100 * s['coil_on_fraction']:.0f} % of the time, "
         f"ledger error ≤ {100 * s['ledger_error_max']:.3f} %, {s['steps']} steps")
+    pk = s["peaks"]
+    stress = (f"{cfg.name} peaks: coil {pk['coil_current_a']:.2f} A, "
+              f"source {pk['source_current_a']:.2f} A out / {pk['source_sink_a']:.2f} A back, "
+              f"bus {pk['bus_voltage_min_v']:.2f}–{pk['bus_voltage_v']:.2f} V, "
+              f"switch {pk['switch_voltage_v']:.2f} V, coil {pk['coil_temp_c']:.1f} °C"
+              + (f", clamp {pk['clamp_power_w']:.0f} W" if pk["clamp_power_w"] else "")
+              + (f", {s['pwm_chops']} PWM chops" if s["pwm_chops"] else "")
+              + ("; RATINGS EXCEEDED: " + ", ".join(f"{k} (rating {v})" for k, v in
+                                                    s["ratings_exceeded"].items())
+                 if s["ratings_exceeded"] else ""))
+    setup.append(stress)
+    say(stress)
 
     # merged log: records and events in time order
     n = cfg.ring.exit_after_laps

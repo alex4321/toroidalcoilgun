@@ -29,7 +29,7 @@ def test_rl_step_response(toy_dict):
                electronics__r_int=1e-4, electronics__c_bus=1.0, electronics__r_on=0.0,
                run__t_max_s=0.006, run__log_dt_s=1e-4)
     res = sim.run()
-    R = sim.coils[0].resistance
+    R = sim.coils[0].winding.resistance
     L = L0 + DL
     V = sim.cfg.electronics.v_oc
     for r in res.records[5:]:
@@ -43,11 +43,10 @@ def test_turn_off_time(toy_dict, top):
     sim = make(toy_dict, projectile__mass_g=1e9, electronics__topology=top,
                electronics__c_bus=10.0)
     el = sim.cfg.electronics
-    R, L, i0 = sim.coils[0].resistance, L0, 5.0      # ball far from coil 1 → L = L0
-    y = [0.0] * (sim.ie + 8)
+    R, L, i0 = sim.coils[0].winding.resistance, L0, 5.0      # ball far from coil 1 → L = L0
+    y = sim.initial_state()
     y[0] = sim.ring.s_of_angle(270)
     y[2] = i0
-    y[sim.iv_bus] = el.v_oc
     states = [DECAY, "idle"]
     t, dt = 0.0, 1e-6
     while y[2] > 0:
@@ -63,10 +62,9 @@ def test_turn_off_c_much_faster_than_a(toy_dict):
     for top in ("A", "C"):
         sim = make(dict(toy_dict) | {"electronics": dict(toy_dict["electronics"])},
                    projectile__mass_g=1e9, electronics__topology=top)
-        y = [0.0] * (sim.ie + 8)
+        y = sim.initial_state()
         y[0] = sim.ring.s_of_angle(270)
         y[2] = 5.0
-        y[sim.iv_bus] = sim.cfg.electronics.v_oc
         t = 0.0
         while y[2] > 0:
             y = sim.rk4(y, 1e-6, [DECAY, "idle"])

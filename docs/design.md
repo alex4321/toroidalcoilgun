@@ -233,6 +233,65 @@ optional alumina or glass running strip on the outer wall. Expect ~55–85 m/s a
 ball, limited more by air drag and track heating than by friction. Lubrication optional — thin
 film at most.
 
+## Coils on the Curved Tube
+
+The tube has a real wall: inner radius (the bore the ball runs in) and outer radius. The
+simulator's example uses 5.55 / 7.05 mm for the 10.7 mm ball. A straight coil has to fit over
+this *curved* tube. Along the coil, the tube's outer wall bulges outward most at the coil's
+middle, and its inner wall curves inward most at the coil's ends. The coil bore must span both:
+
+  r_bore ≥ [ (R + r_t) − √((R − r_t)² − (L/2)²) ] / 2 + clearance
+
+with R the ring radius, r_t the tube's outer radius and L the coil length. The coil axis then
+sits slightly inside the tube centreline.
+
+| Coil length | R = 250 mm | R = 125 mm |
+|---|---|---|
+| 20 mm | 7.15 mm | 7.26 mm |
+| 80 mm (dense layout above) | — | 10.5 mm |
+
+(r_t = 7.05 mm, before clearance; the simulator adds 0.2 mm for the former and play.)
+
+- Short coils lose almost nothing: 0.1–0.2 mm on top of the tube.
+- Long straight coils need a much wider bore and so give a weaker field on the ball. A long coil
+  should instead be wound directly on the curved tube, as a segment of a toroidal winding.
+- The ball rides the outer wall, so it runs up to 0.3–0.4 mm off a 20 mm coil's axis. The FEMM
+  model puts it on the axis.
+
+## Simulation Results (first runs, 2026-11-29)
+
+From the shot simulator (`coilsim/`, details in [femm.md](femm.md)). All runs use one deliberately
+simple, untuned coil: 20 mm long, 468 turns of 0.5 mm copper, 2.85 Ω, 2.7 mH, no outer core. Other
+settings: 22 V, option C, 5 g steel ball from rest, 5 laps, coils on only while the ball is near
+(−25 … −3 mm from the coil centre).
+
+| Config | Ring | Coils | Exit speed | Time | Efficiency |
+|---|---|---|---|---|---|
+| `toy2` | R = 250 mm | 2 | 5.8 m/s | 2.0 s | 0.9 % |
+| `ring4` | R = 250 mm | 4 | 7.9 m/s | 1.6 s | 1.2 % |
+| `ring8` | R = 125 mm | 8 | 10.5 m/s | 0.6 s | 1.7 % |
+
+What this says about the design:
+- **The coil is far too weak for the target.** The ball receives only ~0.05–0.5 W of mechanical
+  power, against the 50–100 W assumed in "Spin-up" above. Hence 6–12 m/s instead of 55–85 m/s.
+  Peak force is ~1.4 N at the ~7.5 A these runs reach, and only within about ±10 mm of each
+  coil's entry. The next design
+  step is a stronger coil (more ampere-turns, lower resistance, an outer core) together with a
+  higher current, which needs PWM current regulation.
+- **More coils, more speed.** Each coil gives one push per lap, and each pulse adds less speed as
+  the ball gets faster, because it spends less time in the coil.
+- **Almost all energy is copper heat.** The coil's L/R ≈ 1 ms, comparable to a whole pulse, so
+  most of the current flows while the force is small. Faster coils (lower L/R) or a higher
+  voltage would help.
+- **Keeping a coil on while the ball is far away is waste.** Windows covering almost the whole
+  lap (`*_long` configs) give +4–17 % speed for 5–33× the energy. Power coils only near the ball.
+- **The switch-off point needs to move with speed.** A fixed −3 mm switch-off leaves current
+  flowing 1–4 mm past the centre at higher speeds, so suck-back starts.
+- **Timing must come from sensors on the real device.** A pre-coded time schedule reproduces
+  a run exactly, but it is brittle. With long windows a timing error grows ~4× per pulse, and a
+  0.1 V lower battery took one run from 6.3 to 1.7 m/s. See [electronics.md](electronics.md),
+  "Timing and Sensing".
+
 ## Electrical Considerations
 
 Moved to [electronics.md](electronics.md): power source model and battery, power budget,

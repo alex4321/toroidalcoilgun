@@ -1,31 +1,37 @@
 """Time-domain shot simulation: circuits, magnetics (from tables) and mechanics in one loop.
 
-State y = [s, v, i_1 … i_n, V_bus, energy accumulators…]. FEMM is never called here: coil k's
-force and flux linkage come from its type's table at the ball's local x_k = s − s_k.
+State y = [s, v, i_1 … i_n, V_bus, q, T_1 … T_n, energy accumulators…] — q is the charge drawn
+from the source, T_k the coil temperatures. FEMM is never called here: coil k's force and flux
+linkage come from its type's table at the ball's local x_k = s − s_k.
 
-Per coil:   dλ/dt = V_k − R·i   with λ = λ(x, i)   ⇒   di/dt = (V_k − R·i − ∂λ/∂x·v) / (∂λ/∂i)
+Per coil:   dλ/dt = V_k − R(T)·i  with λ = λ(x, i)  ⇒  di/dt = (V_k − R·i − ∂λ/∂x·v) / (∂λ/∂i)
+            C_th·dT/dt = R(T)·i²
 Ball:       m_eff·dv/dt = Σ F_k(x_k, i_k) − F_friction − F_drag
-Bus:        C·dV_bus/dt = I_source − Σ I_bus,k
+Bus:        C·dV_bus/dt = I_source − Σ I_bus,k − I_clamp,     dq/dt = I_source
 
-Switch states only change between steps (controller, diode cut-off), so each RK4 step integrates
-a smooth system. The step size adapts: short while currents change fast, long while coasting.
+Switch states only change between steps (controller, current regulation, delayed commands,
+diode cut-off, brake chopper), so each RK4 step integrates a smooth system. The step size adapts:
+short while currents change fast, long while coasting, and it lands exactly on every switching
+threshold so results do not depend on where steps happen to fall.
 """
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 
-from .circuit import DECAY, IDLE, ON, coil_drive, source_current
+from .circuit import (DECAY, FREEWHEEL, IDLE, ON, clamp_current, coil_drive, open_circuit_voltage,
+                      source_current, switch_off_voltage)
 from .config import Config
 from .mechanics import drag_force, effective_mass, friction_force, normal_force
 from .ring import RingGeometry
 from .table import CoilTable
-from .winding import winding
+from .winding import Winding, winding
 
-# energy accumulators, in order after V_bus
-E_NAMES = ("source", "source_r_int", "coil_joule", "switch", "diode_clamp", "friction", "drag",
-           "mech_work")
+# energy accumulators, in order after the coil temperatures
+E_NAMES = ("source", "source_r_int", "coil_joule", "switch", "diode_clamp", "bus_clamp",
+           "friction", "drag", "mech_work")
 I_EPS = 1e-3          # A: below this a coil counts as carrying no current (active-coil check)
+OFF = "off"           # command: open the switches (the coil then decays, or is idle)
+LAND = 1.001          # step to just past a threshold, so the switch happens right at it
 
 
 @dataclass
@@ -33,7 +39,7 @@ class Coil:
     name: str
     s: float            # centre position on the ring, m
     table: CoilTable
-    resistance: float
+    winding: Winding
     on_x: float | None  # m, position controller only
     off_x: float | None
 
@@ -62,25 +68,42 @@ class Simulator:
             ct = cfg.coil_types[ci.type]
             mm = lambda v: None if v is None else v / 1000  # noqa: E731
             self.coils.append(Coil(f"C{k + 1}", self.ring.s_of_angle(ci.angle_deg), tables[ci.type],
-                                   winding(ct).resistance, mm(ci.on_x_mm), mm(ci.off_x_mm)))
-        self.n = len(self.coils)
-        p, t = cfg.projectile, cfg.tube
+                                   winding(ct), mm(ci.on_x_mm), mm(ci.off_x_mm)))
+        self.n = n = len(self.coils)
+        p = cfg.projectile
         self.m = p.mass_kg
         self.m_eff = effective_mass(self.m, p.rolling)
         self.rb = p.radius_mm / 1000
-        self.iv_bus = 2 + self.n
-        self.ie = self.iv_bus + 1
+        self.iv_bus = 2 + n
+        self.iq = self.iv_bus + 1
+        self.iT = self.iq + 1
+        self.ie = self.iT + n
+        el = cfg.electronics
+        self.i_hi = self.i_lo = None
+        if el.i_limit is not None:
+            self.i_hi = el.i_limit + el.i_band / 2
+            self.i_lo = el.i_limit - el.i_band / 2
+
+    def initial_state(self) -> list:
+        cfg = self.cfg
+        y = [0.0] * (self.ie + len(E_NAMES))
+        y[0] = self.ring.s_of_angle(cfg.start.angle_deg)
+        y[1] = cfg.start.v
+        y[self.iv_bus] = cfg.electronics.v_oc
+        for k in range(self.n):
+            y[self.iT + k] = cfg.start.coil_temp_c
+        return y
 
     # -- physics ----------------------------------------------------------------------------
-    def deriv(self, y, states) -> list:
-        return self._deriv(y, states, None)
+    def deriv(self, y, states, brake_on=False) -> list:
+        return self._deriv(y, states, brake_on, None)
 
-    def deriv_detail(self, y, states) -> tuple[list, dict]:
+    def deriv_detail(self, y, states, brake_on=False) -> tuple[list, dict]:
         """Like deriv, plus the forces / currents / voltages behind it (for logging)."""
         aux = {}
-        return self._deriv(y, states, aux), aux
+        return self._deriv(y, states, brake_on, aux), aux
 
-    def _deriv(self, y, states, aux):
+    def _deriv(self, y, states, brake_on, aux):
         cfg, el = self.cfg, self.cfg.electronics
         detail = aux is not None
         s, v, v_bus = y[0], y[1], y[self.iv_bus]
@@ -91,43 +114,50 @@ class Simulator:
             i = y[2 + k]
             st = states[k]
             x = self.ring.local_x(s, c.s)
+            temp = y[self.iT + k]
             if st == IDLE:
                 if detail:
-                    coil_info.append((st, 0.0, 0.0, x, 0.0))
+                    coil_info.append((st, 0.0, 0.0, x, 0.0, temp))
                 continue
             F, lam, dli, dlx = c.table.eval(x, i)
+            R = c.winding.resistance_at(temp)
             d = coil_drive(el, st, i, v_bus)
-            dy[2 + k] = (d.v_coil - c.resistance * i - dlx * v) / dli
+            dy[2 + k] = (d.v_coil - R * i - dlx * v) / dli
+            dy[self.iT + k] = R * i * i / c.winding.heat_capacity
             f_mag += F
             i_bus += d.i_bus
-            p_joule += c.resistance * i * i
+            p_joule += R * i * i
             p_sw += d.p_switch
             p_d += d.p_diode
             if detail:
-                coil_info.append((st, i, d.v_coil, x, F))
-        i_src = source_current(el, v_bus)
+                coil_info.append((st, i, d.v_coil, x, F, temp))
+        v_oc = open_circuit_voltage(el, y[self.iq])
+        i_src = source_current(el, v_bus, v_oc)
+        i_cl = clamp_current(el, v_bus, brake_on)
         normal = normal_force(self.m, v, cfg.ring.radius_m, cfg.ring.gravity)
         f_fr = friction_force(cfg.tube.c_rr, normal, v)
         f_dr = drag_force(cfg.tube.air_density, cfg.tube.drag_cd, self.rb, v)
         dy[0] = v
         dy[1] = (f_mag - f_fr - f_dr) / self.m_eff
-        dy[self.iv_bus] = (i_src - i_bus) / el.c_bus
+        dy[self.iv_bus] = (i_src - i_bus - i_cl) / el.c_bus
+        dy[self.iq] = i_src
         e = self.ie
-        dy[e + 0] = el.v_oc * i_src
-        dy[e + 1] = (el.v_oc - v_bus) * i_src
+        dy[e + 0] = v_oc * i_src
+        dy[e + 1] = (v_oc - v_bus) * i_src
         dy[e + 2] = p_joule
         dy[e + 3] = p_sw
         dy[e + 4] = p_d
-        dy[e + 5] = f_fr * v
-        dy[e + 6] = f_dr * v
-        dy[e + 7] = f_mag * v
+        dy[e + 5] = v_bus * i_cl
+        dy[e + 6] = f_fr * v
+        dy[e + 7] = f_dr * v
+        dy[e + 8] = f_mag * v
         if detail:
             aux.update(f_mag=f_mag, f_fric=f_fr, f_drag=f_dr, i_src=i_src, i_bus=i_bus,
-                       normal=normal, coils=coil_info)
+                       i_clamp=i_cl, v_oc=v_oc, normal=normal, coils=coil_info)
         return dy
 
     def busy(self, y, states) -> bool:
-        """Something worth watching closely: a coil recuperating, or an on coil near the ball.
+        """Something worth watching closely: a coil recuperating, or a powered coil near the ball.
 
         A coil that is on while the ball is still out of its reach only builds up current and
         heat; that is logged (and animated) at the coasting rate.
@@ -135,7 +165,7 @@ class Simulator:
         for k, c in enumerate(self.coils):
             if states[k] == DECAY:
                 return True
-            if states[k] == ON and abs(self.ring.local_x(y[0], c.s)) < c.table.x_reach:
+            if states[k] in (ON, FREEWHEEL) and abs(self.ring.local_x(y[0], c.s)) < c.table.x_reach:
                 return True
         return False
 
@@ -143,57 +173,81 @@ class Simulator:
         return sum(c.table.stored_energy(self.ring.local_x(y[0], c.s), y[2 + k])
                    for k, c in enumerate(self.coils) if y[2 + k] > 0)
 
-    def choose_dt(self, y, dy, states) -> float:
-        r = self.cfg.run
+    def choose_dt(self, y, dy, states, brake_on=False) -> float:
+        r, el = self.cfg.run, self.cfg.electronics
         dt = r.dt_max_s
         v = abs(y[1])
         if v > 0:
             dt = min(dt, r.ds_max_mm / 1000 / v)
-        i_ref = self.cfg.electronics.v_oc
+        i_ref = el.v_oc
         for k, c in enumerate(self.coils):
-            if states[k] != IDLE and dy[2 + k] != 0:
-                dt = min(dt, r.di_frac * i_ref / c.resistance / abs(dy[2 + k]))
-            if states[k] == DECAY and dy[2 + k] < 0:
-                # land just past the zero crossing, so the diode cut-off happens at the same point
-                # whatever the step history (an open-loop schedule amplifies such differences)
-                dt = min(dt, 1.001 * y[2 + k] / -dy[2 + k])
-        el = self.cfg.electronics
-        dt = min(dt, el.r_int * el.c_bus)          # keep the bus RC explicit-stable
+            st, i, di = states[k], y[2 + k], dy[2 + k]
+            if st == IDLE or di == 0:
+                continue
+            dt = min(dt, r.di_frac * i_ref / c.winding.resistance / abs(di))
+            # land just past each switching threshold, so a switch happens at the same point
+            # whatever the step history (an open-loop schedule amplifies such differences)
+            if st in (DECAY, FREEWHEEL) and di < 0:
+                dt = min(dt, LAND * i / -di)                            # diode cut-off at 0 A
+            if self.i_hi is not None:
+                if st == ON and di > 0 and i < self.i_hi:
+                    dt = min(dt, LAND * (self.i_hi - i) / di)
+                elif st == FREEWHEEL and di < 0 and i > self.i_lo:
+                    dt = min(dt, LAND * (i - self.i_lo) / -di)
+        dt = min(dt, el.r_int * el.c_bus)              # keep the bus RC explicit-stable
+        bc = el.bus_clamp
+        if bc:
+            dt = min(dt, bc.r * el.c_bus)
+            dv, vb = dy[self.iv_bus], y[self.iv_bus]
+            if bc.type == "brake":
+                if not brake_on and dv > 0 and vb < bc.v_on:
+                    dt = min(dt, LAND * (bc.v_on - vb) / dv)
+                elif brake_on and dv < 0 and vb > bc.v_off:
+                    dt = min(dt, LAND * (vb - bc.v_off) / -dv)
         return max(dt, r.dt_min_s)
 
-    def rk4(self, y, dt, states):
-        k1 = self.deriv(y, states)
+    def rk4(self, y, dt, states, brake_on=False):
+        k1 = self.deriv(y, states, brake_on)
         y2 = [a + 0.5 * dt * b for a, b in zip(y, k1)]
-        k2 = self.deriv(y2, states)
+        k2 = self.deriv(y2, states, brake_on)
         y3 = [a + 0.5 * dt * b for a, b in zip(y, k2)]
-        k3 = self.deriv(y3, states)
+        k3 = self.deriv(y3, states, brake_on)
         y4 = [a + dt * b for a, b in zip(y, k3)]
-        k4 = self.deriv(y4, states)
+        k4 = self.deriv(y4, states, brake_on)
         return [a + dt / 6 * (b + 2 * c + 2 * d + e) for a, b, c, d, e in zip(y, k1, k2, k3, k4)]
 
     # -- run ---------------------------------------------------------------------------------
     def run(self, on_record=None) -> SimResult:
-        cfg, ring = self.cfg, self.ring
+        cfg, ring, el = self.cfg, self.ring, self.cfg.electronics
         res = SimResult()
-        y = [0.0] * (self.ie + len(E_NAMES))
-        y[0] = ring.s_of_angle(cfg.start.angle_deg)
-        y[1] = cfg.start.v
-        y[self.iv_bus] = cfg.electronics.v_oc
-        states = [IDLE] * self.n
+        y = self.initial_state()
+        n = self.n
+        states = [IDLE] * n          # what the circuit is doing
+        command = [OFF] * n          # what the driver was last told (ON / FREEWHEEL / OFF)
+        pending: list[list] = [[] for _ in range(n)]   # delayed commands: [t_apply, command]
+        brake_on = False
         t = 0.0
         next_log = 0.0
         passes = ring.lock_passes(y[0])
         ke0 = 0.5 * self.m_eff * y[1] ** 2
-        ecap0 = 0.5 * cfg.electronics.c_bus * y[self.iv_bus] ** 2
+        ecap0 = 0.5 * el.c_bus * y[self.iv_bus] ** 2
         e_clip = 0.0
-        on_since = [None] * self.n
-        off_since = [None] * self.n
+        on_since = [None] * n
+        off_since = [None] * n
+        chops = [0] * n
         flagged = False
         flag_time = 0.0
         on_time = 0.0
         v_max = abs(y[1])
         outcome = "timeout"
         steps = 0
+        rt = el.ratings
+        peaks = {"coil_current_a": 0.0, "source_current_a": 0.0, "source_sink_a": 0.0,
+                 "bus_voltage_v": y[self.iv_bus], "bus_voltage_min_v": y[self.iv_bus],
+                 "switch_voltage_v": y[self.iv_bus], "coil_temp_c": cfg.start.coil_temp_c,
+                 "clamp_power_w": 0.0}
+        exceeded: dict[str, float] = {}
+        brake_events = 0
 
         def event(kind, text, coil=None):
             res.events.append(Event(t, kind, text, coil))
@@ -204,17 +258,17 @@ class Simulator:
         sched_on: set = set()
 
         event("start", f"ball at θ={ring.angle_of_s(y[0]):.1f}°, v={y[1]:.3f} m/s; "
-                       f"{self.n} coils, topology {cfg.electronics.topology}, "
+                       f"{n} coils, topology {el.topology}, "
                        f"exit after {cfg.ring.exit_after_laps} laps")
 
         def record(y, dy, aux, states):
             v = y[1]
             ke = 0.5 * self.m_eff * v * v
             w_mag = self.stored_magnetic(y)
-            ecap = 0.5 * cfg.electronics.c_bus * y[self.iv_bus] ** 2
-            E = {n: y[self.ie + j] for j, n in enumerate(E_NAMES)}
-            losses = sum(E[n] for n in ("source_r_int", "coil_joule", "switch", "diode_clamp",
-                                        "friction", "drag")) + e_clip
+            ecap = 0.5 * el.c_bus * y[self.iv_bus] ** 2
+            E = {nm: y[self.ie + j] for j, nm in enumerate(E_NAMES)}
+            losses = sum(E[nm] for nm in ("source_r_int", "coil_joule", "switch", "diode_clamp",
+                                          "bus_clamp", "friction", "drag")) + e_clip
             balance = E["source"] - ((ke - ke0) + w_mag + (ecap - ecap0) + losses)
             scale = max(abs(E["source"]), ke, 1e-9)
             rec = {
@@ -222,9 +276,11 @@ class Simulator:
                 "angle_deg": ring.angle_of_s(y[0]), "v": v, "a": dy[1],
                 "f_mag": aux["f_mag"], "f_fric": aux["f_fric"], "f_drag": aux["f_drag"],
                 "normal": aux["normal"], "ke": ke, "w_mag": w_mag,
-                "v_bus": y[self.iv_bus], "i_src": aux["i_src"], "i_bus": aux["i_bus"],
-                "coils": [{"name": c.name, "state": st, "i": i, "v": vc, "x_mm": x * 1000, "f": F}
-                          for c, (st, i, vc, x, F) in zip(self.coils, aux["coils"])],
+                "v_bus": y[self.iv_bus], "v_oc": aux["v_oc"], "i_src": aux["i_src"],
+                "i_bus": aux["i_bus"], "i_clamp": aux["i_clamp"],
+                "coils": [{"name": c.name, "state": st, "i": i, "v": vc, "x_mm": x * 1000, "f": F,
+                           "temp_c": temp}
+                          for c, (st, i, vc, x, F, temp) in zip(self.coils, aux["coils"])],
                 "energy": E | {"clip": e_clip, "ke": ke, "w_mag": w_mag, "cap": ecap - ecap0},
                 "ledger_error": balance / scale,
                 "flag": flagged,
@@ -233,6 +289,21 @@ class Simulator:
             res.records.append(rec)
             if on_record:
                 on_record(rec)
+
+        def apply(k, cmd):
+            """The switches follow a command (after the driver delay)."""
+            if cmd == OFF:
+                states[k] = DECAY if y[2 + k] > 0 else IDLE
+            else:
+                states[k] = cmd
+
+        def issue(k, cmd):
+            """The driver is told something new; it reaches the switches switch_delay_s later."""
+            command[k] = cmd
+            if el.switch_delay_s > 0:
+                pending[k].append([t + el.switch_delay_s, cmd])
+            else:
+                apply(k, cmd)
 
         while True:
             s = y[0]
@@ -257,42 +328,90 @@ class Simulator:
             for k, c in enumerate(self.coils):
                 x = ring.local_x(s, c.s)
                 want = (k + 1) in sched_on if by_schedule else c.on_x <= x < c.off_x
-                if want and states[k] != ON:
-                    states[k] = ON
+                i = y[2 + k]
+                if want and command[k] == OFF:
                     on_since[k] = t
                     event("on", f"{c.name} on at x={x * 1000:+.1f} mm, v={y[1]:.3f} m/s", k + 1)
-                elif not want and states[k] == ON:
-                    states[k] = DECAY
+                    issue(k, FREEWHEEL if self.i_hi is not None and i >= self.i_hi else ON)
+                elif not want and command[k] != OFF:
                     off_since[k] = t
-                    event("off", f"{c.name} off at x={x * 1000:+.1f} mm, i={y[2 + k]:.2f} A "
+                    event("off", f"{c.name} off at x={x * 1000:+.1f} mm, i={i:.2f} A "
                                  f"(was on {1000 * (t - on_since[k]):.2f} ms)", k + 1)
+                    issue(k, OFF)
+                elif want and self.i_hi is not None:          # current regulation (PWM)
+                    if command[k] == ON and i >= self.i_hi:
+                        issue(k, FREEWHEEL)
+                        chops[k] += 1
+                    elif command[k] == FREEWHEEL and i <= self.i_lo:
+                        issue(k, ON)
+            # delayed commands reach the switches
+            for k in range(n):
+                while pending[k] and pending[k][0][0] <= t + 1e-12:
+                    apply(k, pending[k].pop(0)[1])
             more = by_schedule and sched_i < len(schedule)
-            if all(st == IDLE for st in states) and abs(y[1]) < 1e-3 and not more:
+            if (all(st == IDLE for st in states) and all(cm == OFF for cm in command)
+                    and not any(pending) and abs(y[1]) < 1e-3 and not more):
                 outcome = "stalled"
                 event("stalled", "ball at rest with no coil active")
                 break
-            dy, aux = self.deriv_detail(y, states)
+            dy, aux = self.deriv_detail(y, states, brake_on)
             if t >= next_log:
                 record(y, dy, aux, states)
                 next_log = t + (cfg.run.log_dt_active_s if self.busy(y, states) else cfg.run.log_dt_s)
-            dt = self.choose_dt(y, dy, states)
+            dt = self.choose_dt(y, dy, states, brake_on)
             if more:                                 # land exactly on the next schedule entry
                 dt = min(dt, max(schedule[sched_i][0] - t, 1e-12))
-            y = self.rk4(y, dt, states)
-            if ON in states:
+            for q in pending:                        # … and on delayed commands
+                if q:
+                    dt = min(dt, max(q[0][0] - t, 1e-12))
+            y = self.rk4(y, dt, states, brake_on)
+            if command.count(OFF) < n:
                 on_time += dt
             t += dt
             steps += 1
             v_max = max(v_max, abs(y[1]))
-            # diode cut-off: decaying current cannot reverse
+            # diode cut-off: a decaying or freewheeling current cannot reverse
             for k, c in enumerate(self.coils):
-                if states[k] == DECAY and y[2 + k] <= 0:
+                if states[k] in (DECAY, FREEWHEEL) and y[2 + k] <= 0:
                     x = ring.local_x(y[0], c.s)
                     e_clip += c.table.stored_energy(x, y[2 + k])
                     y[2 + k] = 0.0
+                    if states[k] == DECAY:
+                        event("decayed", f"{c.name} current reached 0, "
+                                         f"{1000 * (t - off_since[k]):.3f} ms after switch-off; "
+                                         f"ball at x={x * 1000:+.1f} mm", k + 1)
                     states[k] = IDLE
-                    event("decayed", f"{c.name} current reached 0, {1000 * (t - off_since[k]):.3f} ms "
-                                     f"after switch-off; ball at x={x * 1000:+.1f} mm", k + 1)
+            # bus clamp: brake chopper hysteresis
+            vb = y[self.iv_bus]
+            bc = el.bus_clamp
+            if bc and bc.type == "brake":
+                if not brake_on and vb >= bc.v_on:
+                    brake_on = True
+                    brake_events += 1
+                    if brake_events == 1:
+                        event("clamp", f"brake chopper on at {vb:.2f} V (bus over {bc.v_on} V)")
+                elif brake_on and vb <= bc.v_off:
+                    brake_on = False
+            # stress peaks
+            i_src = source_current(el, vb, open_circuit_voltage(el, y[self.iq]))
+            i_cl = clamp_current(el, vb, brake_on)
+            pk = {"coil_current_a": max(y[2:2 + n], default=0.0),
+                  "source_current_a": i_src, "source_sink_a": -i_src,
+                  "bus_voltage_v": vb, "switch_voltage_v": max(
+                      [vb] + [switch_off_voltage(el, vb, y[2 + k]) for k in range(n)
+                              if states[k] in (DECAY, FREEWHEEL)]),
+                  "coil_temp_c": max(y[self.iT:self.iT + n], default=cfg.start.coil_temp_c),
+                  "clamp_power_w": vb * i_cl}
+            for key, val in pk.items():
+                peaks[key] = max(peaks[key], val)
+            peaks["bus_voltage_min_v"] = min(peaks["bus_voltage_min_v"], vb)
+            for key in ("coil_current_a", "source_current_a", "bus_voltage_v", "switch_voltage_v",
+                        "coil_temp_c"):
+                limit = getattr(rt, key)
+                val = max(pk[key], pk["source_sink_a"]) if key == "source_current_a" else pk[key]
+                if limit is not None and val > limit and key not in exceeded:
+                    exceeded[key] = t
+                    event("rating", f"{key} = {val:.2f} exceeds the rating {limit}")
             # active-coil check: the tables model one coil acting on the ball at a time
             near = [c.name for k, c in enumerate(self.coils)
                     if y[2 + k] > I_EPS and abs(ring.local_x(y[0], c.s)) < c.table.x_reach]
@@ -304,7 +423,7 @@ class Simulator:
                               f"mutual coupling is not modelled (single-coil tables)")
             flagged = now
 
-        dy, aux = self.deriv_detail(y, states)
+        dy, aux = self.deriv_detail(y, states, brake_on)
         record(y, dy, aux, states)
         last = res.records[-1]
         E = last["energy"]
@@ -313,11 +432,18 @@ class Simulator:
             "laps": passes, "v_end": y[1], "v_max": v_max,
             "ke_end_J": last["ke"], "ke_translational_J": 0.5 * self.m * y[1] ** 2,
             "energy_J": {k: E[k] for k in ("source", "source_r_int", "coil_joule", "switch",
-                                           "diode_clamp", "friction", "drag", "clip", "cap",
-                                           "w_mag", "mech_work")},
+                                           "diode_clamp", "bus_clamp", "friction", "drag", "clip",
+                                           "cap", "w_mag", "mech_work")},
             "efficiency": (0.5 * self.m * y[1] ** 2) / E["source"] if E["source"] > 0 else None,
             "ledger_error_max": max(abs(r["ledger_error"]) for r in res.records),
             "flag_time_s": flag_time,
             "coil_on_fraction": on_time / t if t > 0 else 0.0,   # time with ≥ 1 coil switched on
+            "peaks": peaks,
+            "ratings_exceeded": {k: getattr(rt, k) for k in exceeded},
+            "pwm_chops": sum(chops),
+            "brake_activations": brake_events,
+            "coil_temp_end_c": [y[self.iT + k] for k in range(n)],
+            "charge_drawn_c": y[self.iq],
+            "v_oc_end": open_circuit_voltage(el, y[self.iq]),
         }
         return res

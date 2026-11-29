@@ -54,3 +54,40 @@ def test_wire_too_thick_rejected(toy_dict):
     ct = config.load(toy_dict).coil_types["short"]
     with pytest.raises(ValueError, match="does not fit"):
         winding(ct)
+
+
+def test_wire_material_presets_and_overrides(toy_dict):
+    w = toy_dict["coil_types"][0]["wire"]
+    cu = config.load(toy_dict).coil_types["short"]
+    w["material"] = "aluminium"
+    al = config.load(toy_dict).coil_types["short"]
+    assert winding(al).resistance == pytest.approx(winding(cu).resistance * 2.82 / 1.72)
+    # aluminium: lighter but higher specific heat → heat capacity ratio 2700·897 / (8960·385)
+    assert winding(al).heat_capacity == pytest.approx(
+        winding(cu).heat_capacity * 2700 * 897 / (8960 * 385))
+    w["material"] = "unobtainium"
+    with pytest.raises(ValueError, match="not a preset"):
+        config.load(toy_dict)
+    w.update(resistivity=1e-8, temp_coeff=0.004, density=5000.0, specific_heat=500.0)
+    assert winding(config.load(toy_dict).coil_types["short"]).temp_coeff == 0.004
+
+
+def test_resistance_rises_with_temperature(toy_dict):
+    w = winding(config.load(toy_dict).coil_types["short"])
+    assert w.resistance_at(20.0) == pytest.approx(w.resistance)
+    assert w.resistance_at(70.0) == pytest.approx(w.resistance * (1 + 0.00393 * 50))
+
+
+@pytest.mark.parametrize("change, msg", [
+    ({"capacity_ah": 1.0}, "together"),
+    ({"capacity_ah": 1.0, "v_oc_empty": 30.0}, "v_oc_empty < v_oc"),
+    ({"i_sink_max": -1.0}, "i_sink_max"),
+    ({"i_limit": 0.1, "i_band": 0.5}, "i_band"),
+    ({"bus_clamp": {"type": "brake", "v_on": 27.0}}, "v_off"),
+    ({"bus_clamp": {"type": "tvs", "v_on": 20.0}}, "v_on > v_oc"),
+    ({"bus_clamp": {"type": "spark gap"}}, "tvs"),
+])
+def test_invalid_electronics_rejected(toy_dict, change, msg):
+    toy_dict["electronics"].update(change)
+    with pytest.raises(ValueError, match=msg):
+        config.load(toy_dict)

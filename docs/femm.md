@@ -256,7 +256,7 @@ State: arc position s, speed v, and for each coil its flux linkage λ_k, plus V_
 | Eddy currents in the outer core | slower turn-off | avoid by design (ferrite, slit); a time-harmonic check if needed |
 | Hysteresis / remanence | residual pull-back | soft materials; bench test |
 | Ring curvature, off-axis ball | small force error | the planar side study gives the bound |
-| Coil heating (R rises) | less current late in a shot | R(T) from an energy-per-coil estimate; refine later |
+| Coil heating (R rises) | less current late in a shot | modelled: one temperature per coil, R(T), no cooling during a shot |
 
 ## Implementation (current state)
 
@@ -312,12 +312,44 @@ How the pieces described above are implemented today:
     Schedule times are stored unrounded, so a replay takes exactly the same integration steps
     and reproduces the position run (all six configs match to 6 digits). See "Schedules are
     exact but brittle" below for why this matters.
-  - No PWM / current limiting yet.
+  - The electronics model is described under "Electronics model" below.
 - **Single-coil tables only.** The pair table (section 1b) is not built yet. The active-coil check
   is in place and flags any moment when two coils carry current within reach of the ball.
 - **Energy ledger** uses W = i·λ − W′ from the table. It closes to ≲ 0.05 % on the FEMM tables,
   which also confirms that FEMM's stress-tensor force agrees with its flux linkage.
-- Not yet: field snapshots, coil heating, ball eddy currents, skid after pulses, air column.
+- Not yet: field snapshots, ball eddy currents, skid after pulses, air column.
+
+### Electronics model
+
+Everything below is in the config's `electronics` section (`coilsim/circuit.py`,
+`coilsim/simulator.py`); defaults reproduce the simple model.
+
+| Piece | Config | Model |
+|---|---|---|
+| Source | `v_oc`, `r_int`, `i_max` | V_oc − R_int·I, current limited to I_max |
+| Recuperation limit | `i_sink_max` | max current the source takes back; 0 = a BMS that refuses charge |
+| State of charge | `capacity_ah`, `v_oc_empty` | V_oc falls linearly with the charge drawn |
+| Bus | `c_bus`, `bus_clamp` | capacitor; optional TVS (conducts above `v_on` through `r`) or brake chopper (resistor `r` switched in above `v_on`, out below `v_off`) |
+| Current regulation | `i_limit`, `i_band` | PWM by hysteresis: on until i_limit + band/2, freewheel until i_limit − band/2. Freewheel path: A through D1, B through the clamp (wasteful), C through Q1 + D2 (≈ 0 V) |
+| Switches | `r_on`, `switch_delay_s` | MOSFET resistance; every command (on, off, PWM) reaches the switch after the delay |
+| Diodes | `v_diode`, `r_diode` | V_f = v_diode + r_diode·I |
+| Coil heating | `wire.material` (`copper`, `aluminium`, or own properties) | one temperature per coil: C_th·dT/dt = R(T)·i², R(T) = R₂₀·(1 + α·(T − 20 °C)); conductor mass only, no cooling |
+| Stress check | `ratings` | peaks of coil current, source current (both ways), bus voltage, MOSFET off-state voltage, coil temperature; each one over its rating is flagged |
+
+The simulator lands its steps on every switching threshold (PWM band edges, zero current, brake
+on/off, delayed commands), as it already did for schedule entries.
+
+Left out on purpose: MOSFET switching transitions, diode reverse recovery, wiring inductance
+and capacitor ESR (nanosecond–microsecond effects: voltage spikes and PCB layout, not the
+ball's motion; a circuit simulator is the tool for those), skin and proximity effect.
+
+`ring8_realistic` turns these on: a 6 Ah battery (V_oc 22 → 18 V), a BMS that takes no charge
+back plus a brake chopper at 26 V, a 5 A PWM limit, a 1 µs switch delay, V_f(I) and part ratings.
+- 8.5 m/s instead of 10.5: the 5 A limit (vs ~7.5 A unregulated) means less force. The current
+  is flat-topped by chopping (1262 chops).
+- The brake never fires. Each turn-off returns ~40 mJ, which lifts the 2.2 mF bus by only
+  ~0.4 V, and the next coil draws it back out. The bus sits at 22.4 V between pulses.
+- No rating exceeded: coil 5.1 A, MOSFET 23.1 V, coil temperature +0.1 °C.
 
 ### First results (2026-11-29)
 
@@ -347,13 +379,14 @@ time (vs 4–24 % above):
 
 | Config | Exit speed | vs short window | Source energy | Efficiency |
 |---|---|---|---|---|
-| `toy2_long` | 6.2 m/s | +5 % | 316 J (vs 9.5 J) | 0.03 % |
-| `ring4_long` | 8.7 m/s | +10 % | 239 J (vs 12.6 J) | 0.08 % |
+| `toy2_long` | 6.1 m/s | +4 % | 314 J (vs 9.5 J) | 0.03 % |
+| `ring4_long` | 8.6 m/s | +9 % | 239 J (vs 12.6 J) | 0.08 % |
 | `ring8_long` | 12.3 m/s | +17 % | 81 J (vs 16.1 J) | 0.47 % |
 
 - The ball meets a coil that is already at full current instead of one still ramping up, so
   each pulse pushes a bit harder. The coil does nothing useful while the ball is out of its
-  reach (±55 mm), though. That time is pure I²R heat: 5–33× the energy for 5–17 % more speed.
+  reach (±55 mm), though. That time is pure I²R heat: 5–33× the energy for 4–17 % more speed
+  (and the busiest coil of `toy2_long` warms by 7.7 °C in one shot).
   The denser the coils, the smaller the useless part, hence ring8 gains the most.
 
 **Schedules are exact but brittle.** Any position-based switching can be written as a time

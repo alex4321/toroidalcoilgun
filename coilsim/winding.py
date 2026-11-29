@@ -14,7 +14,12 @@ class Winding:
     turns: int
     mean_radius_m: float
     wire_length_m: float
-    resistance: float               # Ω, DC
+    resistance: float               # Ω, DC at 20 °C
+    temp_coeff: float               # 1/K
+    heat_capacity: float            # J/K of the conductor (insulation and former ignored)
+
+    def resistance_at(self, temp_c: float) -> float:
+        return self.resistance * (1 + self.temp_coeff * (temp_c - 20.0))
 
 
 def winding(ct: CoilType) -> Winding:
@@ -28,7 +33,9 @@ def winding(ct: CoilType) -> Winding:
     r_mean = (ct.r_in_mm + layers * d / 2) / 1000
     length = n * 2 * math.pi * r_mean
     area = math.pi * (ct.wire.d_cu_mm / 1000) ** 2 / 4
-    return Winding(layers, per_layer, n, r_mean, length, ct.wire.resistivity * length / area)
+    w = ct.wire
+    return Winding(layers, per_layer, n, r_mean, length, w.resistivity * length / area,
+                   w.temp_coeff, length * area * w.density * w.specific_heat)
 
 
 def wheeler_inductance(ct: CoilType, w: Winding) -> float:

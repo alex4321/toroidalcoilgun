@@ -15,11 +15,32 @@ from .ring import RingGeometry
 STEEL_DENSITY = 7850.0  # kg/m³
 
 
+# conductor presets: resistivity Ω·m at 20 °C, temperature coefficient 1/K, density kg/m³,
+# specific heat J/(kg·K)
+CONDUCTORS = {
+    "copper": dict(resistivity=1.72e-8, temp_coeff=0.00393, density=8960.0, specific_heat=385.0),
+    "aluminium": dict(resistivity=2.82e-8, temp_coeff=0.00403, density=2700.0, specific_heat=897.0),
+}
+
+
 @dataclass
 class Wire:
-    d_cu_mm: float                  # bare copper diameter
+    d_cu_mm: float                  # bare conductor diameter (copper or not)
     d_ins_mm: float                 # outer diameter including insulation
-    resistivity: float = 1.72e-8    # Ω·m (copper, 20 °C)
+    material: str = "copper"        # a CONDUCTORS preset; the fields below override it
+    resistivity: Optional[float] = None     # Ω·m at 20 °C
+    temp_coeff: Optional[float] = None      # 1/K: R(T) = R20·(1 + α·(T − 20 °C))
+    density: Optional[float] = None         # kg/m³
+    specific_heat: Optional[float] = None   # J/(kg·K)
+
+    def __post_init__(self):
+        if self.material not in CONDUCTORS and None in (self.resistivity, self.temp_coeff,
+                                                        self.density, self.specific_heat):
+            raise ValueError(f"wire material {self.material!r} is not a preset "
+                             f"({', '.join(CONDUCTORS)}): give all four properties")
+        for k, v in CONDUCTORS.get(self.material, {}).items():
+            if getattr(self, k) is None:
+                setattr(self, k, v)
 
 
 @dataclass
@@ -97,21 +118,55 @@ class Ring:
 
 
 @dataclass
+class BusClamp:
+    """Protection that dumps energy when the bus voltage rises (recuperation it cannot return)."""
+    type: str = "tvs"               # "tvs": conducts (V_bus − v_on)/r above v_on
+                                    # "brake": resistor r switched across the bus above v_on,
+                                    #          released below v_off
+    v_on: float = 27.0
+    v_off: Optional[float] = None   # brake only
+    r: float = 0.05                 # TVS dynamic resistance / brake resistor, Ω
+
+
+@dataclass
+class Ratings:
+    """Part limits for the stress check; a peak above one is flagged. None = not checked."""
+    coil_current_a: Optional[float] = None
+    source_current_a: Optional[float] = None    # either direction
+    bus_voltage_v: Optional[float] = None
+    switch_voltage_v: Optional[float] = None    # MOSFET drain-source when off
+    coil_temp_c: Optional[float] = None
+
+
+@dataclass
 class Electronics:
     topology: str = "C"             # turn-off option from electronics.md: "A", "B" or "C"
-    v_oc: float = 22.0
+    # source: V_oc − R_int·I, current limited to I_max (out) and I_sink_max (back in)
+    v_oc: float = 22.0              # open-circuit voltage at the start of the shot
     r_int: float = 0.06
     i_max: float = 40.0
+    i_sink_max: Optional[float] = None      # default i_max; 0 = cannot take recuperated energy
+    capacity_ah: Optional[float] = None     # charge left at the start; None = V_oc stays fixed
+    v_oc_empty: Optional[float] = None      # V_oc when that charge is used up (linear in between)
     c_bus: float = 2200e-6
+    bus_clamp: Optional[BusClamp] = None
+    # switches
     r_on: float = 0.01              # per MOSFET
-    v_diode: float = 0.7
+    v_diode: float = 0.7            # diode drop: v_diode + r_diode·I
+    r_diode: float = 0.0
     v_clamp: float = 30.0           # option B Zener/TVS voltage
+    switch_delay_s: float = 0.0     # gate driver + MOSFET: command → switch, for every transition
+    # current regulation (PWM chopping): hold the coil current within i_limit ± i_band/2
+    i_limit: Optional[float] = None
+    i_band: float = 0.2
+    ratings: Ratings = field(default_factory=Ratings)
 
 
 @dataclass
 class Start:
     angle_deg: float                # initial ball position, from the lock along travel
     v: float = 0.0
+    coil_temp_c: float = 20.0       # all coils, at the start of the shot
 
 
 @dataclass
@@ -156,8 +211,27 @@ class Config:
             raise ValueError("tube inner radius must be larger than the ball")
         if t.outer_radius_mm <= t.inner_radius_mm:
             raise ValueError("tube outer radius must exceed its inner radius (wall thickness > 0)")
-        if self.electronics.topology not in ("A", "B", "C"):
+        el = self.electronics
+        if el.topology not in ("A", "B", "C"):
             raise ValueError("electronics.topology must be A, B or C")
+        if (el.capacity_ah is None) != (el.v_oc_empty is None):
+            raise ValueError("electronics: give capacity_ah and v_oc_empty together")
+        if el.capacity_ah is not None and not (0 < el.v_oc_empty < el.v_oc and el.capacity_ah > 0):
+            raise ValueError("electronics: need capacity_ah > 0 and 0 < v_oc_empty < v_oc")
+        if el.i_sink_max is not None and el.i_sink_max < 0:
+            raise ValueError("electronics.i_sink_max must be ≥ 0")
+        if el.i_limit is not None and not 0 < el.i_band < 2 * el.i_limit:
+            raise ValueError("electronics: need 0 < i_band < 2·i_limit")
+        if el.switch_delay_s < 0:
+            raise ValueError("electronics.switch_delay_s must be ≥ 0")
+        bc = el.bus_clamp
+        if bc:
+            if bc.type not in ("tvs", "brake"):
+                raise ValueError("electronics.bus_clamp.type must be 'tvs' or 'brake'")
+            if bc.v_on <= el.v_oc or bc.r <= 0:
+                raise ValueError("electronics.bus_clamp: need v_on > v_oc and r > 0")
+            if bc.type == "brake" and (bc.v_off is None or not el.v_oc < bc.v_off < bc.v_on):
+                raise ValueError("electronics.bus_clamp: brake needs v_oc < v_off < v_on")
         ring = RingGeometry(self.ring.radius_m)
         for ct in self.coil_types.values():
             fit = ring.coil_fit(t.outer_radius_mm / 1000, ct.length_mm / 1000)
@@ -208,6 +282,14 @@ def _coil_type(d: dict) -> CoilType:
     return CoilType(**d)
 
 
+def _electronics(d: dict) -> Electronics:
+    d = dict(d)
+    if d.get("bus_clamp"):
+        d["bus_clamp"] = BusClamp(**d["bus_clamp"])
+    d["ratings"] = Ratings(**d.get("ratings", {}))
+    return Electronics(**d)
+
+
 def _controller(d: dict) -> Controller:
     return Controller(mode=d.get("mode", "position"),
                       schedule=[ScheduleEntry(**e) for e in d.get("schedule", [])])
@@ -222,7 +304,7 @@ def from_dict(d: dict) -> Config:
         projectile=Projectile(**d["projectile"]),
         tube=Tube(**d["tube"]),
         ring=Ring(**d["ring"]),
-        electronics=Electronics(**d.get("electronics", {})),
+        electronics=_electronics(d.get("electronics", {})),
         start=Start(**d["start"]),
         controller=_controller(d.get("controller", {})),
         table=TableSpec(**d.get("table", {})),
