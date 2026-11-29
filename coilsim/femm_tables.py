@@ -16,6 +16,7 @@ import time
 import numpy as np
 
 from .config import Config, CoilType
+from .pair_table import PairTable
 from .table import CoilTable
 from .winding import winding
 
@@ -87,7 +88,8 @@ def run_femm(job: dict, out_dir: str, log=print) -> str:
     job_path = os.path.join(out_dir, "job.json")
     with open(job_path, "w") as f:
         json.dump(job | {"out": csv_path}, f, indent=1)
-    n = sum(1 for c in job["i"] if c) * len(job["x"])
+    cur = job["group"]["currents"] if "group" in job else [[c] for c in job["i"]]
+    n = sum(1 for c in cur if any(c)) * len(job["x"])
     log(f"FEMM: building table ({n} solves) in {out_dir}")
     t0 = time.time()
     # each FEMM instance opens an IPC port: a per-process one lets tables build in parallel
@@ -113,3 +115,80 @@ def get_table(cfg: Config, ct: CoilType, cache_dir: str = DEFAULT_CACHE, log=pri
     else:
         log(f"FEMM: table for coil type {ct.name!r} from cache {d}")
     return read_table_csv(csv_path)
+
+
+# -- two-coil (pair) tables --------------------------------------------------------------------
+def pair_job(cfg: Config, ct: CoilType, pitch_mm: float) -> dict:
+    """FEMM job for two coils of type ct, `pitch_mm` apart along the tube: projectile positions
+    from far before coil A up to the midpoint (the rest by mirroring), and current vectors on the
+    (σ, s) grid of PairTable, σ up to twice the single-coil table's top current."""
+    base = table_job(cfg, ct)
+    spec = cfg.table
+    dx = spec.x_step_mm
+    half = pitch_mm / 2
+    n = math.ceil((-base["x"][0] + half) / dx - 1e-9)
+    xs = [round(half - (n - k) * dx, 6) for k in range(n + 1)]
+    sigma = [round(2 * base["i"][-1] * k / spec.pair_n_sigma, 6) for k in range(spec.pair_n_sigma + 1)]
+    share = [round(k / (spec.pair_n_share - 1), 6) for k in range(spec.pair_n_share)]
+    currents = [[round(sg * (1 - sh), 6), round(sg * sh, 6)] for sg in sigma for sh in share]
+    job = {k: v for k, v in base.items() if k != "i"}
+    return job | {"x": xs, "group": {"count": 2, "pitch": pitch_mm, "currents": currents},
+                  "grid": {"sigma": sigma, "share": share}}
+
+
+def _run_chunk(args):
+    job, out_dir = args
+    return run_femm(job, out_dir, log=lambda *a: None)
+
+
+def read_pair_csvs(paths: list, job: dict) -> PairTable:
+    """Read the chunk CSVs (in x order) of a pair job and mirror the half sweep."""
+    sig = np.array(job["grid"]["sigma"])
+    sh = np.array(job["grid"]["share"])
+    rows = []
+    for p in paths:
+        with open(p) as f:
+            rd = csv.reader(f)
+            head = next(rd)
+            rows.extend([float(v) for v in r] for r in rd)
+    a = np.array(rows)
+    nb = len(head) - 6                                  # x, i1, i2, force, flux1, flux2, f1 …
+    nx = len(job["x"])
+    shape = (nx, len(sig), len(sh))
+    if a.shape[0] != nx * len(sig) * len(sh):
+        raise RuntimeError(f"pair table: expected {nx * len(sig) * len(sh)} rows, got {a.shape[0]}")
+    x = a[:, 0].reshape(shape)[:, 0, 0] / 1000
+    F = a[:, 3].reshape(shape)
+    la = a[:, 4].reshape(shape)
+    lb = a[:, 5].reshape(shape)
+    Fb = np.stack([a[:, 6 + k].reshape(shape) for k in range(nb)]) if nb else None
+    return PairTable.from_half_sweep(job["group"]["pitch"] / 1000, x, sig, sh, F, la, lb, Fb)
+
+
+def get_pair_table(cfg: Config, ct: CoilType, pitch_mm: float, cache_dir: str = DEFAULT_CACHE,
+                   workers: int | None = None, log=print) -> PairTable:
+    """Build (in parallel FEMM instances, one chunk of positions each) or load the pair table."""
+    from concurrent.futures import ProcessPoolExecutor
+    job = pair_job(cfg, ct, pitch_mm)
+    d = os.path.join(cache_dir, "pair-" + job_hash(job))
+    done = os.path.join(d, "chunks.json")
+    if os.path.exists(done):
+        log(f"FEMM: pair table for coil type {ct.name!r} from cache {d}")
+        with open(done) as f:
+            return read_pair_csvs(json.load(f), job)
+    xs = job["x"]
+    workers = max(1, min(workers or (os.cpu_count() or 2) - 2, len(xs)))
+    bounds = [round(k * len(xs) / workers) for k in range(workers + 1)]
+    chunks = [(job | {"x": xs[a:b]}, os.path.join(d, f"chunk{k:02d}"))
+              for k, (a, b) in enumerate(zip(bounds, bounds[1:])) if b > a]
+    n = len(xs) * sum(1 for c in job["group"]["currents"] if any(c))
+    log(f"FEMM: building pair table ({n} solves, {len(chunks)} parallel instances) in {d}")
+    t0 = time.time()
+    with ProcessPoolExecutor(len(chunks)) as ex:
+        paths = list(ex.map(_run_chunk, chunks))
+    with open(os.path.join(d, "job.json"), "w") as f:
+        json.dump(job, f, indent=1)
+    with open(done, "w") as f:
+        json.dump(paths, f)
+    log(f"FEMM: pair table done in {time.time() - t0:.0f} s")
+    return read_pair_csvs(paths, job)

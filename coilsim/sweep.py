@@ -38,7 +38,8 @@ from concurrent.futures import ProcessPoolExecutor
 
 from . import config as config_mod
 from .api import simulate
-from .femm_tables import get_table, job_hash, table_job
+from .femm_tables import get_pair_table, get_table, job_hash, pair_job, table_job
+from .ring import common_pitch
 from .schedule import dump_config
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -132,6 +133,21 @@ def build_tables(runs, workers: int, log=print) -> None:
     t0 = time.time()
     with ProcessPoolExecutor(min(workers, len(jobs))) as ex:
         list(ex.map(_build_table, jobs))
+    # pair tables: one at a time here, each split across parallel FEMM instances itself
+    seen_pairs = set()
+    for _, d in runs:
+        try:
+            cfg = config_mod.load(d)
+        except ValueError:
+            continue
+        pitch = common_pitch(cfg)
+        if cfg.table.coupling != "pair" or pitch is None:
+            continue
+        for name in {c.type for c in cfg.coils}:
+            h = job_hash(pair_job(cfg, cfg.coil_types[name], pitch * 1000))
+            if h not in seen_pairs:
+                seen_pairs.add(h)
+                get_pair_table(cfg, cfg.coil_types[name], pitch * 1000, workers=workers, log=log)
     log(f"sweep: tables ready in {time.time() - t0:.0f} s")
 
 
@@ -148,6 +164,7 @@ def _run_one(args):
         "ke_J": s["ke_translational_J"], "source_J": s["energy_J"]["source"],
         "outcome": s["outcome"], "laps": s["laps"], "t_end_s": s["t_end_s"],
         "coil_on_fraction": s["coil_on_fraction"], "coupled_s": s["flag_time_s"],
+        "pair_s": s["pair_time_s"],
         "coupled_frac": s["flag_time_s"] / s["t_end_s"] if s["t_end_s"] else 0.0,
         "chain_apart_s": s.get("chain_tension_time_s", 0.0),
         "peak_coil_a": pk["coil_current_a"], "peak_source_a": pk["source_current_a"],

@@ -254,6 +254,11 @@ class TableSpec:
     x_max_mm: Optional[float] = None   # default: length/2 + 3·r_out
     n_currents: int = 6                # non-zero current levels
     i_max: Optional[float] = None      # default: 1.25 · V_oc / R_coil
+    # neighbouring coils: "none" (single-coil tables only) or "pair" (two-coil tables: mutual
+    # coupling and both coils' forces when two neighbours carry current together)
+    coupling: str = "none"
+    pair_n_sigma: int = 6              # current-sum levels, up to 2 · i_max
+    pair_n_share: int = 7              # levels of coil B's share of the current (0 … 1)
 
 
 @dataclass
@@ -354,6 +359,10 @@ class Config:
             if oc and (oc.r_in_mm < ct.r_out_mm or oc.r_out_mm <= oc.r_in_mm
                        or oc.length_mm < ct.length_mm):
                 raise ValueError(f"coil type {ct.name}: outer core must enclose the winding")
+        if self.table.coupling not in ("none", "pair"):
+            raise ValueError("table.coupling must be 'none' or 'pair'")
+        if self.table.pair_n_share < 3 or self.table.pair_n_sigma < 1:
+            raise ValueError("table: need pair_n_share ≥ 3 and pair_n_sigma ≥ 1")
         ctl = self.controller
         if ctl.mode not in ("position", "schedule"):
             raise ValueError("controller.mode must be 'position' or 'schedule'")

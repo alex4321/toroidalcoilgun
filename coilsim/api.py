@@ -6,9 +6,9 @@ import os
 from dataclasses import dataclass, field
 
 from . import config as config_mod
-from .femm_tables import DEFAULT_CACHE, get_table
+from .femm_tables import DEFAULT_CACHE, get_pair_table, get_table
 from .logs import format_event, format_record, write_records_csv
-from .ring import ball_offset, coil_fit
+from .ring import ball_offset, coil_fit, common_pitch
 from .simulator import Simulator
 from .table import CoilTable
 from .winding import wheeler_inductance, winding
@@ -24,7 +24,8 @@ class ShotResult:
 
 
 def simulate(cfg, out_dir: str | None = None, *, visualize: bool = True,
-             tables: dict[str, CoilTable] | None = None, cache_dir: str = DEFAULT_CACHE,
+             tables: dict[str, CoilTable] | None = None, pair_tables=None,
+             cache_dir: str = DEFAULT_CACHE,
              frames_dir: str | None = None, verbose: bool = True) -> ShotResult:
     """Run one shot.
 
@@ -70,11 +71,25 @@ def simulate(cfg, out_dir: str | None = None, *, visualize: bool = True,
         setup.append(line)
         say(line)
 
-    res = Simulator(cfg, tables).run()
+    if pair_tables is None and cfg.table.coupling == "pair":
+        pitch = common_pitch(cfg)
+        pair_tables = {}
+        if pitch is not None:
+            for name in {c.type for c in cfg.coils}:
+                pair_tables[name] = get_pair_table(cfg, cfg.coil_types[name], pitch * 1000,
+                                                   cache_dir, log=say)
+                line = (f"pair table {name!r}: pitch {pitch * 1000:.2f} mm, mutual inductance "
+                        f"(chain far) {pair_tables[name].eval(pair_tables[name].x0, 10, 10)[3][0][1] * 1e3:.3f} mH")
+                setup.append(line)
+                say(line)
+    res = Simulator(cfg, tables, pair_tables).run()
     s = res.summary
     say(f"{cfg.name}: {s['outcome']} after {s['t_end_s']:.3f} s, {s['laps']} laps, "
         f"v_end={s['v_end']:.3f} m/s, efficiency={100 * (s['efficiency'] or 0):.2f} %, "
         f"a coil on {100 * s['coil_on_fraction']:.0f} % of the time, "
+        + (f"pair-modelled {100 * s['pair_time_s'] / s['t_end_s']:.0f} %, "
+           if s["t_end_s"] and pair_tables else "")
+        + f"uncovered coupling {100 * s['flag_time_s'] / s['t_end_s'] if s['t_end_s'] else 0:.0f} %, "
         f"ledger error ≤ {100 * s['ledger_error_max']:.3f} %, {s['steps']} steps")
     pk = s["peaks"]
     stress = (f"{cfg.name} peaks: coil {pk['coil_current_a']:.2f} A, "

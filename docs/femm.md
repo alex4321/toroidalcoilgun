@@ -208,6 +208,37 @@ a voltage in its neighbour. Rough size of the error (the field beyond a coil's e
 - First check the size of the effect: compare the two-coil sweep with the sum of single-coil
   forces at the chosen pitch.
 
+**As built** (`table.coupling: "pair"`; `coilsim/pair_table.py`, `femm_tables.get_pair_table`):
+- **FEMM:** `coil_table.py` takes a `group` (K coils at a pitch, one circuit each, every current
+  vector solved) and records the total force, every coil's flux linkage and the per-ball forces.
+  The sweep covers positions up to the midpoint and is mirrored for the rest (the pair is
+  symmetric: A ↔ B, chain reversed). It is split into chunks of positions that run as parallel
+  FEMM instances; 4,494 solves for the chain/ferrite design took 7 min on 14.
+- **Current grid in (σ, s):** σ = i_A + i_B up to twice the single table's top current, and
+  s = i_B/σ. Normalised, λ_A/σ = L_A·(1 − s) + M·s is exactly linear in s for an unsaturated
+  pair, so trilinear interpolation recovers self- and mutual inductance. F/σ² is exactly
+  quadratic in s, so it is interpolated quadratically in s. (A first attempt in polar
+  coordinates (ρ, θ) blurred the small mutual term into the large self term near the axes.)
+  6 σ levels × 7 shares by default (`pair_n_sigma`, `pair_n_share`).
+- **Simulator:** before each step it picks the neighbouring pair (same type, at the table's
+  pitch) in which both coils carry current; if several, the one with the most current. Their
+  circuits are solved together: J·di/dt = V − R·i − ∂λ/∂x·v, with J the 2×2 matrix ∂λ/∂i. The
+  chain feels the pair table's force. All other coils keep the single-coil model. When the
+  active pair changes, the stored energy differs slightly between the models (the neighbour's
+  core); that difference is booked as `model_switch` so the energy ledger stays closed. It was
+  ≤ 0.6 % of the input in the runs below.
+- Tested against a synthetic pair with exact L_A, L_B, M: values, inductance matrix, force =
+  ∂W′/∂x, mirroring; uncoupled pair = single-coil run; coupled start-up slope = J⁻¹·V; ledger
+  closes. A real FEMM pair checks: an unpowered air-core neighbour leaves L unchanged, and M is
+  positive and reciprocal.
+- **Measured coupling** (1.0 mm wire, 8 mm build, ferrite shell + caps, 43.6 mm pitch): the
+  mutual inductance is 2 µH with the chain far away (0.4 % of L = 494 µH). The shells keep each
+  coil's flux to itself. With the chain between the coils, M is 17–34 µH (~5 %): its iron
+  bridges them. Forces with both coils on are within ~10 % of the sum of two single coils.
+- **Three coils** are not modelled. In the switch-on range that helps (−55 … −65 mm) no third
+  coil carries current near the chain. Only the −87 mm setting has one (16 % of the time), and
+  it is no faster.
+
 ### 2. Shot simulator (native Python)
 
 State: arc position s, speed v, and for each coil its flux linkage λ_k, plus V_bus.
@@ -313,8 +344,9 @@ How the pieces described above are implemented today:
     and reproduces the position run (all six configs match to 6 digits). See "Schedules are
     exact but brittle" below for why this matters.
   - The electronics model is described under "Electronics model" below.
-- **Single-coil tables only.** The pair table (section 1b) is not built yet. The active-coil check
-  is in place and flags any moment when two coils carry current within reach of the ball.
+- **Neighbouring coils:** single-coil tables by default; with `table.coupling: "pair"` two
+  neighbours carrying current together are modelled with a two-coil table (section 1b). The
+  active-coil check flags any coupling the model in use does not cover.
 - **Energy ledger** uses W = i·λ − W′ from the table. It closes to ≲ 0.05 % on the FEMM tables,
   which also confirms that FEMM's stress-tensor force agrees with its flux linkage.
 - Not yet: field snapshots, ball eddy currents, skid after pulses, air column.

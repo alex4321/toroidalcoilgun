@@ -1,0 +1,94 @@
+{
+  "name": "ring16_chain3_pair",
+  "_comment": "Early switch-on with neighbouring coils modelled together (two-coil FEMM tables): top three coil designs of ring16_chain3 × bus voltage × PWM current × switch-on (−42.6 mm one coil at a time … −65 mm overlapping) × switch-off.",
+  "base": "configs/ring16_chain3.json",
+  "objective": "v_end",
+  "constraints": {
+    "bus_min_v": {
+      "min": 18.0
+    },
+    "coupled_frac": {
+      "max": 0.15
+    }
+  },
+  "grid": {
+    "model": [
+      {"label": "pair", "table.coupling": "pair"}
+    ],
+    "coil": [
+      {
+        "label": "0.8 mm wire, 4 mm build, ferrite",
+        "coil_types.0.wire.d_cu_mm": 0.8,
+        "coil_types.0.wire.d_ins_mm": 0.86,
+        "coil_types.0.r_out_mm": 10.2,
+        "coil_types.0.length_mm": 37.6,
+        "coil_types.0.outer_core": {
+          "material": "Soft magnetic ferrite (Fe-Ni-Zn-V)",
+          "r_in_mm": 10.2,
+          "r_out_mm": 12.2,
+          "length_mm": 41.6,
+          "cap_mm": 2.0
+        }
+      },
+      {
+        "label": "1.0 mm wire, 8 mm build, ferrite",
+        "coil_types.0.wire.d_cu_mm": 1.0,
+        "coil_types.0.wire.d_ins_mm": 1.06,
+        "coil_types.0.r_out_mm": 14.2,
+        "coil_types.0.length_mm": 37.6,
+        "coil_types.0.outer_core": {
+          "material": "Soft magnetic ferrite (Fe-Ni-Zn-V)",
+          "r_in_mm": 14.2,
+          "r_out_mm": 16.2,
+          "length_mm": 41.6,
+          "cap_mm": 2.0
+        }
+      },
+      {
+        "label": "1.25 mm wire, 8 mm build, ferrite",
+        "coil_types.0.wire.d_cu_mm": 1.25,
+        "coil_types.0.wire.d_ins_mm": 1.32,
+        "coil_types.0.r_out_mm": 14.2,
+        "coil_types.0.length_mm": 37.6,
+        "coil_types.0.outer_core": {
+          "material": "Soft magnetic ferrite (Fe-Ni-Zn-V)",
+          "r_in_mm": 14.2,
+          "r_out_mm": 16.2,
+          "length_mm": 41.6,
+          "cap_mm": 2.0
+        }
+      }
+    ],
+    "bus": [
+      {
+        "label": "22 V",
+        "electronics.v_oc": 22.0,
+        "electronics.v_oc_empty": 18.0,
+        "electronics.bus_clamp": {
+          "type": "brake",
+          "v_on": 27.0,
+          "v_off": 25.0,
+          "r": 2.0
+        },
+        "electronics.ratings.bus_voltage_v": 34.0,
+        "electronics.ratings.switch_voltage_v": 46.0
+      },
+      {
+        "label": "36 V",
+        "electronics.v_oc": 36.0,
+        "electronics.v_oc_empty": 29.45,
+        "electronics.bus_clamp": {
+          "type": "brake",
+          "v_on": 41.0,
+          "v_off": 39.0,
+          "r": 2.0
+        },
+        "electronics.ratings.bus_voltage_v": 48.0,
+        "electronics.ratings.switch_voltage_v": 60.0
+      }
+    ],
+    "electronics.i_limit": [30.0, 40.0],
+    "coils.*.on_x_mm": [-42.6, -50.0, -55.0, -60.0, -65.0],
+    "coils.*.off_x_mm": [-3.0, -6.0, -10.0]
+  }
+}

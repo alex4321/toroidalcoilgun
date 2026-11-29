@@ -441,6 +441,36 @@ What this says about the design:
   - **Timing barely matters near the optimum.** A finer sweep of switch-on (−30 … −48 mm) and
     switch-off (−1 … −7 mm) moved results by ±1 m/s.
   - No run exceeded a rating, and the cage was never pulled apart.
+- **Switching on early, with neighbouring coils modelled together** (`configs/sweeps/
+  ring16_chain3_pair.json`, 180 runs). If a high-inductance coil switches on while the
+  previous one still pulls, its current is already built up when the chain arrives. Two coils
+  then carry current together, so this sweep uses two-coil FEMM tables (mutual coupling and
+  both coils' pull on the chain; femm.md 1b). The model covered everything: at most 2 % of any
+  run had a third coil near the chain.
+
+  | Design | Bus | On at −42.6 mm (one at a time) | −55 mm | −65 mm |
+  |---|---|---|---|---|
+  | 1.0 mm wire, 8 mm build, ferrite | 36 V | 42.1 m/s, 10.6 % | 47.8 m/s, 10.0 % | **49.6 m/s, 8.8 %** |
+  | 1.0 mm wire, 8 mm build, ferrite | 22 V | 33.2 m/s, 9.0 % | 38.5 m/s, 8.8 % | **38.8 m/s, 7.6 %** |
+  | 1.25 mm wire, 8 mm build, ferrite | 22 / 36 V | 35.2 / 36.5 m/s | 36.9 / 37.1 m/s | 36.9 / 37.2 m/s |
+  | 0.8 mm wire, 4 mm build, ferrite | 22 / 36 V | 36.6 / 37.9 m/s | 35.1 / 38.2 m/s | 29.7 / 38.2 m/s |
+
+  - **Early switch-on lifts exactly the coil whose current builds too slowly** (high
+    inductance): +18 % at 36 V, +17 % at 22 V. That makes it the best design at 22 V too. The
+    low-inductance designs gain 0–1 m/s.
+  - **Neighbouring coils barely couple.** The ferrite shells keep each coil's flux to itself:
+    the mutual inductance is 0.4 % of L with the chain far away, ~5 % with the chain bridging
+    the coils. The coupled model came out 0.2–1.4 m/s *faster* than the uncoupled estimate,
+    so the earlier single-coil numbers were slightly pessimistic.
+  - **Cost:** efficiency drops from 10.6 % to 8.8 %, and the battery now peaks at its 40 A
+    limit (the bus stays ≥ 33.5 V). −55 mm is the balanced choice: 47.8 m/s at 10.0 %.
+  - **A three-coil table is not needed:** no third coil carries current near the chain at
+    −55 … −65 mm. Only at −87 mm, which is no faster.
+  - Best: `ring16_chain3_36v_early`, **49.6 m/s at 8.8 %**, exit energy 9.8 J.
+- **Speed vs. laps (it levels off).** `ring16_chain3_36v` gains 22.6 m/s in lap 1, then +8.1,
+  +5.1, +3.5, +2.6 m/s. Run longer, it reaches 50.8 m/s after 12 laps and 55.4 m/s after 25
+  (+0.2 m/s per lap by then, efficiency 8.6 %). Wall friction grows with v², and current rise
+  and suck-back worsen with speed. In the model the lock can usefully open after ~10–12 laps.
 - **Timing must come from sensors on the real device.** A pre-coded time schedule reproduces
   a run exactly, but it is brittle. With long windows a timing error grows ~4× per pulse, and a
   0.1 V lower battery took one run from 6.3 to 1.7 m/s. See [electronics.md](electronics.md),

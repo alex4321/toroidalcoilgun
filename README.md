@@ -36,12 +36,16 @@ in `ring16_chain3*`, a 12 g rod in `ring8_core_rod*`) and a 22 V bus (36 V where
 | `ring8_core_chain3_cage` (3 balls + spacers + light cage) | 8 | 125 mm | 10.4 m/s | 0.64 s | 6.05 % |
 | `ring16_chain3_fast` (chain Ø7.5, ferrite, 40 A PWM) | 16 | 125 mm | 36.4 m/s | 0.19 s | 6.20 % |
 | `ring16_chain3_efficient` (chain Ø7.5, ferrite, 40 A PWM) | 16 | 125 mm | 35.1 m/s | 0.20 s | 9.30 % |
-| **`ring16_chain3_36v`** (chain Ø7.5, ferrite, 40 A PWM, **36 V**) | 16 | 125 mm | **41.9 m/s** | 0.15 s | **10.44 %** |
+| `ring16_chain3_36v` (chain Ø7.5, ferrite, 40 A PWM, 36 V) | 16 | 125 mm | 41.9 m/s | 0.15 s | 10.44 % |
+| **`ring16_chain3_36v_early`** (same, coils on early, pair-coupled model) | 16 | 125 mm | **49.6 m/s** | 0.14 s | 8.76 % |
 
-- **Best so far: 41.9 m/s at 10.4 % efficiency** (`ring16_chain3_36v`, found by a 768-run grid
-  search). That is a chain of three Ø7.5 mm balls (spacers + light cage), 16 ferrite-shelled
-  coils covering the ring, 40 A PWM, one coil at a time, and a 36 V bus. At speed the limit is
-  how fast each coil's current can build up (L·I/V), so voltage matters as much as current.
+- **Best so far: 49.6 m/s at 8.8 % efficiency** (`ring16_chain3_36v_early`). That is a chain of
+  three Ø7.5 mm balls (spacers + light cage), 16 ferrite-shelled coils covering the ring, 40 A
+  PWM and a 36 V bus, with each coil switched on early so its current is built up when the
+  chain arrives. At speed the limit is how fast each coil's current can build up (L·I/V), so
+  voltage and early switch-on matter as much as current. Neighbouring coils are modelled
+  together with two-coil FEMM tables, and barely couple (ferrite shells). One coil at a time
+  gives 41.9 m/s at 10.4 %. Speed levels off at ~55 m/s with more laps.
 - **The air-core, single-ball coils tested first were far too weak** for the 55–85 m/s target:
   0.05–0.7 W of mechanical power against the ~50–100 W the design estimates assume.
 - **An outer core (iron, or ferrite, which works as well here) doubles the force at the same
@@ -185,7 +189,7 @@ measured from the lock along the direction of travel. Each section, with its key
 | `electronics` | `topology` (`A` / `B` / `C`, see [electronics.md](docs/electronics.md)), source `v_oc` / `r_int` / `i_max` / `i_sink_max` / `capacity_ah` / `v_oc_empty`, `c_bus`, `bus_clamp` (TVS or brake chopper), `r_on`, `v_diode` / `r_diode`, `switch_delay_s`, PWM `i_limit` / `i_band`, `ratings` |
 | `start` | `angle_deg`, `v`, `coil_temp_c` |
 | `controller` | `mode` (`schedule` / `position`), `schedule`: list of `{"t_ms", "on": [coil numbers]}` |
-| `table` | FEMM sweep: `x_step_mm`, `n_currents`, `i_max` |
+| `table` | FEMM sweep: `x_step_mm`, `n_currents`, `i_max`; `coupling`: `none` (single-coil tables) or `pair` (two-coil tables: neighbouring coils carrying current together are modelled with their mutual coupling; `pair_n_sigma`, `pair_n_share`) |
 | `run` | `t_max_s`, logging and animation intervals, integrator limits |
 
 Loading validates the config. One check is that every straight coil fits over the curved tube;
@@ -210,8 +214,10 @@ flowchart LR
 - **The simulator integrates everything in time.** It handles the coil circuits (drive
   options A / B / C, PWM, delays, heating), the bus and battery (internal resistance, state of
   charge, recuperation limit, clamp), the ball (rolling resistance, drag, laps, lock) and the
-  controller. It checks itself with an energy ledger that closes to < 0.05 %.
-- **Approximations:** single-coil tables (neighbouring coils' coupling is flagged when it would
-  matter, not modelled); no eddy currents in the ball; the ball on the coil axis.
+  controller. It checks itself with an energy ledger that closes to < 0.05 % on simple
+  setups, < 1 % on the fast-switching chain runs.
+- **Approximations:** neighbouring coils are coupled only through two-coil tables
+  (`table.coupling: pair`), not three; coupling beyond that is flagged. No eddy currents in the
+  ball; the projectile on the coil axis.
 
 The full design is in [docs/femm.md](docs/femm.md).

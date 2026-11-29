@@ -23,6 +23,8 @@ from .circuit import (DECAY, FREEWHEEL, IDLE, ON, clamp_current, coil_drive, ope
 from .config import Config
 from .mechanics import drag_force, effective_mass, friction_force, normal_force
 from .ring import RingGeometry
+from .pair_table import PairTable
+from .ring import neighbour_pairs
 from .table import CoilTable
 from .winding import Winding, winding
 
@@ -39,6 +41,7 @@ LAND = 1.001          # step to just past a threshold, so the switch happens rig
 @dataclass
 class Coil:
     name: str
+    type: str
     s: float            # centre position on the ring, m
     table: CoilTable
     winding: Winding
@@ -62,16 +65,23 @@ class SimResult:
 
 
 class Simulator:
-    def __init__(self, cfg: Config, tables: dict[str, CoilTable]):
+    def __init__(self, cfg: Config, tables: dict[str, CoilTable],
+                 pair_tables: dict[str, PairTable] | None = None):
         self.cfg = cfg
         self.ring = RingGeometry(cfg.ring.radius_m)
         self.coils = []
         for k, ci in enumerate(cfg.coils):
             ct = cfg.coil_types[ci.type]
             mm = lambda v: None if v is None else v / 1000  # noqa: E731
-            self.coils.append(Coil(f"C{k + 1}", self.ring.s_of_angle(ci.angle_deg), tables[ci.type],
-                                   winding(ct), mm(ci.on_x_mm), mm(ci.off_x_mm)))
+            self.coils.append(Coil(f"C{k + 1}", ci.type, self.ring.s_of_angle(ci.angle_deg),
+                                   tables[ci.type], winding(ct), mm(ci.on_x_mm), mm(ci.off_x_mm)))
         self.n = n = len(self.coils)
+        # neighbouring coils that a pair table covers: (rear, front) at the table's pitch
+        self.pair_tables = pair_tables or {}
+        self.neighbours = [(a, b) for a, b, pitch in neighbour_pairs(cfg)
+                           if cfg.coils[a].type in self.pair_tables
+                           and abs(pitch - self.pair_tables[cfg.coils[a].type].pitch) < 5e-4]
+        self.active_pair = None
         p = cfg.projectile
         self.m = p.mass_kg
         self.m_cage = self.m - p.balls_mass_kg              # cage: slides, does not spin
@@ -135,14 +145,55 @@ class Simulator:
         coil_info = []
         nb = self.n_balls
         f_balls = [0.0] * nb                         # magnetic force on each ball, front first
+        pair = self.active_pair
+        if pair is not None:
+            # two neighbours carrying current together: coupled circuits through the pair
+            # table's 2×2 inductance matrix, the chain pulled by both at once
+            a, b = pair
+            ca, cb = self.coils[a], self.coils[b]
+            pt = self.pair_tables[ca.type]
+            x = self.ring.local_x(s, ca.s)
+            ia, ib = y[2 + a], y[2 + b]
+            F, la, lb, J, la_x, lb_x = pt.eval(x, ia, ib)
+            rhs = []
+            for k, c, i, lx in ((a, ca, ia, la_x), (b, cb, ib, lb_x)):
+                st = states[k]
+                temp = y[self.iT + k]
+                R = c.winding.resistance_at(temp)
+                d = coil_drive(el, st, i, v_bus)
+                rhs.append(d.v_coil - R * i - lx * v if st != IDLE else None)
+                dy[self.iT + k] = R * i * i / c.winding.heat_capacity
+                i_bus += d.i_bus
+                p_joule += R * i * i
+                p_sw += d.p_switch
+                p_d += d.p_diode
+                if detail:
+                    share = i * i / (ia * ia + ib * ib) if ia or ib else 0.5
+                    coil_info.append((k, (st, i, d.v_coil, self.ring.local_x(s, c.s),
+                                          F * share, temp)))
+            if rhs[0] is not None and rhs[1] is not None:
+                det = J[0][0] * J[1][1] - J[0][1] * J[1][0]
+                dy[2 + a] = (J[1][1] * rhs[0] - J[0][1] * rhs[1]) / det
+                dy[2 + b] = (J[0][0] * rhs[1] - J[1][0] * rhs[0]) / det
+            elif rhs[0] is not None:
+                dy[2 + a] = rhs[0] / J[0][0]
+            elif rhs[1] is not None:
+                dy[2 + b] = rhs[1] / J[1][1]
+            f_mag += F
+            if nb > 1:
+                fb = pt.ball_force_list(x, ia, ib) if pt.n_balls == nb else [F / nb] * nb
+                for k2 in range(nb):
+                    f_balls[k2] += fb[k2]
         for k, c in enumerate(self.coils):
+            if pair is not None and k in pair:
+                continue
             i = y[2 + k]
             st = states[k]
             x = self.ring.local_x(s, c.s)
             temp = y[self.iT + k]
             if st == IDLE:
                 if detail:
-                    coil_info.append((st, 0.0, 0.0, x, 0.0, temp))
+                    coil_info.append((k, (st, 0.0, 0.0, x, 0.0, temp)))
                 continue
             F, lam, dli, dlx = c.table.eval(x, i)
             if nb > 1:
@@ -159,7 +210,7 @@ class Simulator:
             p_sw += d.p_switch
             p_d += d.p_diode
             if detail:
-                coil_info.append((st, i, d.v_coil, x, F, temp))
+                coil_info.append((k, (st, i, d.v_coil, x, F, temp)))
         v_oc = open_circuit_voltage(el, y[self.iq])
         i_src = source_current(el, v_bus, v_oc)
         i_cl = clamp_current(el, v_bus, brake_on)
@@ -203,8 +254,9 @@ class Simulator:
         dy[e + 8] = f_bb * v
         dy[e + 9] = f_mag * v
         if detail:
+            coil_info.sort(key=lambda kv: kv[0])
             aux.update(f_mag=f_mag, f_fric=f_fr, f_drag=f_dr, i_src=i_src, i_bus=i_bus,
-                       i_clamp=i_cl, v_oc=v_oc, normal=normal, coils=coil_info,
+                       i_clamp=i_cl, v_oc=v_oc, normal=normal, coils=[ci for _, ci in coil_info],
                        contacts=contacts, f_balls=f_balls)
         return dy
 
@@ -221,9 +273,24 @@ class Simulator:
                 return True
         return False
 
-    def stored_magnetic(self, y) -> float:
-        return sum(c.table.stored_energy(self.ring.local_x(y[0], c.s), y[2 + k])
-                   for k, c in enumerate(self.coils) if y[2 + k] > 0)
+    def stored_magnetic(self, y, pair="active") -> float:
+        pair = self.active_pair if pair == "active" else pair
+        w = sum(c.table.stored_energy(self.ring.local_x(y[0], c.s), y[2 + k])
+                for k, c in enumerate(self.coils)
+                if y[2 + k] > 0 and not (pair is not None and k in pair))
+        if pair is not None:
+            a, b = pair
+            ca = self.coils[a]
+            w += self.pair_tables[ca.type].stored_energy(self.ring.local_x(y[0], ca.s),
+                                                         y[2 + a], y[2 + b])
+        return w
+
+    def select_pair(self, y, states):
+        """The neighbouring pair (both carrying current) to model together, or None."""
+        cands = [(a, b) for a, b in self.neighbours if states[a] != IDLE and states[b] != IDLE]
+        if not cands:
+            return None
+        return max(cands, key=lambda p: y[2 + p[0]] + y[2 + p[1]])
 
     def choose_dt(self, y, dy, states, brake_on=False) -> float:
         r, el = self.cfg.run, self.cfg.electronics
@@ -284,6 +351,10 @@ class Simulator:
         ke0 = 0.5 * self.m_eff * y[1] ** 2
         ecap0 = 0.5 * el.c_bus * y[self.iv_bus] ** 2
         e_clip = 0.0
+        e_model = 0.0             # stored-energy jumps when the pair model switches on / off
+        pair_time = 0.0
+        pair_switches = 0
+        self.active_pair = None
         on_since = [None] * n
         off_since = [None] * n
         chops = [0] * n
@@ -323,7 +394,8 @@ class Simulator:
             ecap = 0.5 * el.c_bus * y[self.iv_bus] ** 2
             E = {nm: y[self.ie + j] for j, nm in enumerate(E_NAMES)}
             losses = sum(E[nm] for nm in ("source_r_int", "coil_joule", "switch", "diode_clamp",
-                                          "bus_clamp", "friction", "drag", "ball_contact")) + e_clip
+                                          "bus_clamp", "friction", "drag", "ball_contact")) \
+                + e_clip + e_model
             balance = E["source"] - ((ke - ke0) + w_mag + (ecap - ecap0) + losses)
             scale = max(abs(E["source"]), ke, 1e-9)
             rec = {
@@ -336,7 +408,8 @@ class Simulator:
                 "coils": [{"name": c.name, "state": st, "i": i, "v": vc, "x_mm": x * 1000, "f": F,
                            "temp_c": temp}
                           for c, (st, i, vc, x, F, temp) in zip(self.coils, aux["coils"])],
-                "energy": E | {"clip": e_clip, "ke": ke, "w_mag": w_mag, "cap": ecap - ecap0},
+                "energy": E | {"clip": e_clip, "model_switch": e_model, "ke": ke, "w_mag": w_mag,
+                               "cap": ecap - ecap0},
                 "ledger_error": balance / scale,
                 "flag": flagged,
                 "busy": self.busy(y, states),
@@ -410,6 +483,15 @@ class Simulator:
                 outcome = "stalled"
                 event("stalled", "ball at rest with no coil active")
                 break
+            # neighbouring coils both carrying current: model them together (pair table). The
+            # two models store slightly different energy (e.g. the neighbour's core); the
+            # difference at each switch is booked so the energy ledger stays closed.
+            new_pair = self.select_pair(y, states)
+            if new_pair != self.active_pair:
+                w_old = self.stored_magnetic(y)
+                self.active_pair = new_pair
+                e_model += w_old - self.stored_magnetic(y)
+                pair_switches += 1
             dy, aux = self.deriv_detail(y, states, brake_on)
             if aux["contacts"]:
                 cmin = min(aux["contacts"])
@@ -432,6 +514,8 @@ class Simulator:
                 if q:
                     dt = min(dt, max(q[0][0] - t, 1e-12))
             y = self.rk4(y, dt, states, brake_on)
+            if self.active_pair is not None:
+                pair_time += dt
             if in_tension:
                 tension_time += dt
             if command.count(OFF) < n:
@@ -481,15 +565,19 @@ class Simulator:
                 if limit is not None and val > limit and key not in exceeded:
                     exceeded[key] = t
                     event("rating", f"{key} = {val:.2f} exceeds the rating {limit}")
-            # active-coil check: the tables model one coil acting on the ball at a time
-            near = [c.name for k, c in enumerate(self.coils)
+            # active-coil check: single-coil tables model one coil acting on the ball at a time,
+            # a pair table two neighbours; anything beyond that is flagged
+            near = [k for k, c in enumerate(self.coils)
                     if y[2 + k] > I_EPS and abs(ring.local_x(y[0], c.s)) < c.table.x_reach]
-            now = len(near) >= 2
+            covered = self.active_pair is not None and set(near) <= set(self.active_pair)
+            now = len(near) >= 2 and not covered
             if now:
                 flag_time += dt
             if now and not flagged:
-                event("flag", f"{', '.join(near)} carry current within reach of the ball at once: "
-                              f"mutual coupling is not modelled (single-coil tables)")
+                names = ", ".join(self.coils[k].name for k in near)
+                event("flag", f"{names} carry current within reach of the ball at once: "
+                      + ("more than the pair model covers" if self.pair_tables else
+                         "mutual coupling is not modelled (single-coil tables)"))
             flagged = now
 
         dy, aux = self.deriv_detail(y, states, brake_on)
@@ -502,10 +590,13 @@ class Simulator:
             "ke_end_J": last["ke"], "ke_translational_J": 0.5 * self.m * y[1] ** 2,
             "energy_J": {k: E[k] for k in ("source", "source_r_int", "coil_joule", "switch",
                                            "diode_clamp", "bus_clamp", "friction", "drag",
-                                           "ball_contact", "clip", "cap", "w_mag", "mech_work")},
+                                           "ball_contact", "clip", "model_switch", "cap",
+                                           "w_mag", "mech_work")},
             "efficiency": (0.5 * self.m * y[1] ** 2) / E["source"] if E["source"] > 0 else None,
             "ledger_error_max": max(abs(r["ledger_error"]) for r in res.records),
-            "flag_time_s": flag_time,
+            "flag_time_s": flag_time,           # coupling the model does not cover
+            "pair_time_s": pair_time,           # time modelled with a pair table
+            "pair_switches": pair_switches,
             "coil_on_fraction": on_time / t if t > 0 else 0.0,   # time with ≥ 1 coil switched on
             "peaks": peaks,
             "ratings_exceeded": {k: getattr(rt, k) for k in exceeded},

@@ -108,3 +108,25 @@ def projectile_fit(R: float, ri: float, rp: float, L: float, c: float) -> Projec
         mid = (lo + hi) / 2
         lo, hi = (mid, hi) if _rod_margin(R, ri, rp, mid, c) >= 0 else (lo, mid)
     return ProjectileFit(margin, lo)
+
+
+def neighbour_pairs(cfg) -> list[tuple[int, int, float]]:
+    """Coils of the same type directly following one another along the ring: (rear index,
+    front index, arc pitch in m), for every coil whose next coil (in travel direction) is of the
+    same type."""
+    ring = RingGeometry(cfg.ring.radius_m)
+    order = sorted(range(len(cfg.coils)), key=lambda k: cfg.coils[k].angle_deg % 360)
+    out = []
+    for j, a in enumerate(order):
+        b = order[(j + 1) % len(order)]
+        if a == b or cfg.coils[a].type != cfg.coils[b].type:
+            continue
+        gap = (cfg.coils[b].angle_deg - cfg.coils[a].angle_deg) % 360
+        out.append((a, b, ring.s_of_angle(gap)))
+    return out
+
+
+def common_pitch(cfg) -> float | None:
+    """The most frequent neighbour pitch (m, rounded to 1 µm), or None without neighbours."""
+    pitches = [round(p, 6) for _, _, p in neighbour_pairs(cfg)]
+    return max(set(pitches), key=pitches.count) if pitches else None
