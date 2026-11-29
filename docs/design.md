@@ -39,6 +39,12 @@ them. Deep inside a long coil the field is uniform, so the ball coasts.
   speed matters much less.
 - **To push for most of the lap,** the ring needs **more push zones**: many shorter coils at a
   pitch of ~2–3 ball diameters, ~25–30 mm, which means roughly 25–30 coils on this ring.
+- **A straight long coil needs a much wider bore.** The curved tube has to pass through it: an
+  80 mm straight coil on R = 125 mm needs an inner radius of ~10.5 mm (+ clearance) around a tube
+  of outer radius 7.05 mm, against ~7.3 mm for a 20 mm coil (formula in
+  [femm.md](femm.md), item 6). A wider bore means a weaker field on the ball. The way around it
+  is to wind the long coil directly onto the curved tube, as a segment of a toroidal winding;
+  the straight FEMM model then only approximates it.
 
 **Lock behaviour.** The lock sits over the barrel mouth and is **normally closed**: it completes
 the outer wall of the toroid, so the projectile keeps circulating while the coils accelerate it.

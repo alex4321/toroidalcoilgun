@@ -15,11 +15,12 @@ def test_toy_config_loads(toy_dict):
 
 
 @pytest.mark.parametrize("path, value, msg", [
-    (("tube", "bore_radius_mm"), 5.0, "bore"),
+    (("tube", "inner_radius_mm"), 5.0, "inner radius must be larger than the ball"),
+    (("tube", "outer_radius_mm"), 5.55, "wall thickness"),
     (("electronics", "topology"), "D", "topology"),
     (("coils", 0, "off_x_mm"), -30, "on_x_mm"),
     (("coils", 0, "type"), "nope", "unknown type"),
-    (("coil_types", 0, "r_in_mm"), 6.0, "cuts into the tube"),
+    (("coil_types", 0, "r_in_mm"), 7.2, "too small for the curved tube"),
 ])
 def test_invalid_configs_rejected(toy_dict, path, value, msg):
     d = toy_dict
@@ -33,12 +34,12 @@ def test_invalid_configs_rejected(toy_dict, path, value, msg):
 def test_winding_counts_and_resistance(toy_dict):
     ct = config.load(toy_dict).coil_types["short"]
     w = winding(ct)
-    assert w.layers == 14                  # floor(7.95 / 0.55)
+    assert w.layers == 13                  # floor(7.5 / 0.55)
     assert w.turns_per_layer == 36         # floor(20 / 0.55)
-    assert w.turns == 504
+    assert w.turns == 468
     # R = ρ·N·2π·r_mean / A by hand
-    r_mean = (7.05 + 14 * 0.55 / 2) / 1000
-    expected = 1.72e-8 * 504 * 2 * math.pi * r_mean / (math.pi * 0.0005 ** 2 / 4)
+    r_mean = (7.5 + 13 * 0.55 / 2) / 1000
+    expected = 1.72e-8 * 468 * 2 * math.pi * r_mean / (math.pi * 0.0005 ** 2 / 4)
     assert w.resistance == pytest.approx(expected)
     assert 2.5 < w.resistance < 3.5
 

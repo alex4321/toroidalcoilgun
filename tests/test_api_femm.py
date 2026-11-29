@@ -27,7 +27,7 @@ def test_table_job_ranges(toy_dict):
     job = table_job(cfg, cfg.coil_types["short"])
     assert job["x"][0] == -55.0 and job["x"][-1] == 0.0          # length/2 + 3·r_out
     assert len(job["i"]) == 7 and job["i"][0] == 0
-    assert job["coil"]["turns"] == 504
+    assert job["coil"]["turns"] == 468
 
 
 def test_simulate_writes_logs_and_plots(toy_dict, tmp_path):

@@ -10,6 +10,8 @@ import math
 from dataclasses import dataclass, field, asdict
 from typing import Optional
 
+from .ring import RingGeometry
+
 STEEL_DENSITY = 7850.0  # kg/m³
 
 
@@ -79,8 +81,9 @@ class Projectile:
 
 @dataclass
 class Tube:
-    bore_radius_mm: float
-    outer_radius_mm: float
+    inner_radius_mm: float          # the bore the ball runs in
+    outer_radius_mm: float          # inner + wall thickness
+    coil_clearance_mm: float = 0.2  # min. gap between the tube and a coil's winding (former, play)
     c_rr: float = 0.003             # rolling-resistance coefficient (design.md: 0.002–0.005)
     drag_cd: float = 0.5            # air drag coefficient of the ball (open-air model)
     air_density: float = 1.2
@@ -149,15 +152,23 @@ class Config:
 
     def validate(self) -> None:
         p, t = self.projectile, self.tube
-        if t.bore_radius_mm <= p.radius_mm:
-            raise ValueError("tube bore must be larger than the ball")
-        if t.outer_radius_mm <= t.bore_radius_mm:
-            raise ValueError("tube outer radius must exceed the bore")
+        if t.inner_radius_mm <= p.radius_mm:
+            raise ValueError("tube inner radius must be larger than the ball")
+        if t.outer_radius_mm <= t.inner_radius_mm:
+            raise ValueError("tube outer radius must exceed its inner radius (wall thickness > 0)")
         if self.electronics.topology not in ("A", "B", "C"):
             raise ValueError("electronics.topology must be A, B or C")
+        ring = RingGeometry(self.ring.radius_m)
         for ct in self.coil_types.values():
-            if ct.r_in_mm < t.outer_radius_mm:
-                raise ValueError(f"coil type {ct.name}: winding cuts into the tube")
+            fit = ring.coil_fit(t.outer_radius_mm / 1000, ct.length_mm / 1000)
+            need = fit.min_bore_radius * 1000 + t.coil_clearance_mm
+            if ct.r_in_mm < need:
+                raise ValueError(
+                    f"coil type {ct.name}: r_in_mm={ct.r_in_mm} is too small for the curved tube — "
+                    f"a straight {ct.length_mm} mm coil over a tube of outer radius "
+                    f"{t.outer_radius_mm} mm on a {self.ring.radius_m * 1000:g} mm ring needs "
+                    f"{fit.min_bore_radius * 1000:.3f} mm + {t.coil_clearance_mm} mm clearance "
+                    f"= {need:.3f} mm")
             if ct.r_out_mm <= ct.r_in_mm:
                 raise ValueError(f"coil type {ct.name}: r_out must exceed r_in")
             oc = ct.outer_core

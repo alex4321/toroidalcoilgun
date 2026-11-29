@@ -62,11 +62,24 @@ The first draft of this note had the following ideas. Each one is followed by ho
    approximation is to **unroll the ring locally**. Model one coil as a straight axisymmetric
    solenoid, with the ball as a sphere on its axis. This is valid because:
    - the force comes from near the coil ends, where the tube is locally almost straight;
-   - in a close-fitting bore the ball is off-axis by only ~0.2 mm.
-   For short coils (~10–30 mm) the ring curvature hardly matters. A long coil (the dense
-   variant in [design.md](design.md), ~36° ≈ 80 mm) is visibly curved: its middle sits ~6 mm
-   off the chord, about one bore radius. The force near the ends is still fine. L from the
-   straight model is expected to be off by a few percent; check it later.
+   - the ball stays within a few tenths of a millimetre of the coil axis (below).
+   **A straight coil must fit over the curved tube.** Along the coil, the tube's outer wall
+   bulges outward most at the coil's middle (R + r_t from the ring centre), and its inner wall
+   curves inward most at the coil's ends (√((R − r_t)² − (L/2)²)). The coil bore must span both,
+   so its axis sits midway between them, slightly inside the tube centreline, and
+
+     r_in,min = [ (R + r_t) − √((R − r_t)² − (L/2)²) ] / 2   (+ clearance)
+
+   with r_t the tube's *outer* radius. `config.validate` enforces this (`coilsim/ring.py:
+   coil_fit`), with `tube.coil_clearance_mm` (default 0.2 mm) for the former and play.
+   - 20 mm coil, r_t = 7.05 mm: 7.15 mm at R = 250 mm, 7.26 mm at R = 125 mm. The first
+     configs had r_in = 7.05 mm (= r_t), which does not fit; they now use 7.5 mm.
+   - 80 mm coil (the dense layout in [design.md](design.md)) at R = 125 mm: **10.5 mm**. Its
+     middle sits ~6 mm off the chord, so long coils pay for the curve with a much wider bore
+     and a weaker field on the ball.
+   - The ball rides the tube's outer wall, so it is off the coil axis by up to 0.30 mm
+     (R = 250 mm) or 0.41 mm (R = 125 mm) for the 20 mm coil; each run logs this. The FEMM model
+     puts it on the axis.
    The planar model of radial force vs. offset ([design.md](design.md)) is a separate side
    study.
 
@@ -95,7 +108,7 @@ All parameters live in plain data files (JSON). Both sides read the same files:
 | **Outer core** (optional, part of a coil type) | material (B-H curve), shell inner/outer radius, end caps yes/no + thickness, slit/laminated | FEMM model |
 | **Coil instance** | which coil type; placement on the ring (start angle, or centre angle + arc length); winding polarity; driver channel | simulator, controller |
 | **Projectile** | shape (ball Ø), material (B-H curve, σ for eddy estimate), mass | FEMM model, mechanics |
-| **Tube** | bore radius, outer radius; C_rr, sliding μ, air column on/off | FEMM (radii only), mechanics |
+| **Tube** | inner radius (ball bore), outer radius (inner + wall), coil clearance; C_rr, sliding μ, air column on/off | coil-fit check, mechanics (FEMM sees only the coil bore) |
 | **Ring / gun** | ring radius R, list of coil instances, lock angle, exit condition | mechanics, controller |
 | **Electronics** | source V_oc / R_int / I_max, bus capacitor, MOSFET R_ds,on, diode V_f, turn-off option A/B/C (+ clamp V) | circuit |
 | **Controller** | pre-coded on/off schedule (by time or by position), PWM current limit | circuit |
@@ -308,16 +321,17 @@ How the pieces described above are implemented today:
 
 ### First results (2026-11-29)
 
-All three use the same short coil: 20 mm long, winding r = 7.05–15 mm (on the 11.1 mm bore
-tube), 0.5 mm wire → 504 turns, 3.0 Ω. FEMM gives L = 2.93 mH with the ball far away (Wheeler 2.94 mH) and 3.64 mH with
-the ball centred. The other settings: 22 V bus, option C, 5 g steel ball starting at rest,
+All three use the same short coil: 20 mm long, winding r = 7.5–15 mm (over a tube of inner /
+outer radius 5.55 / 7.05 mm; 7.5 mm leaves room for the ring's curve, see item 6 above), 0.5 mm
+wire → 468 turns, 2.85 Ω. FEMM gives L = 2.66 mH with the ball far away (Wheeler 2.64 mH) and
+3.25 mH with the ball centred. The other settings: 22 V bus, option C, 5 g steel ball starting at rest,
 on/off at x = −25 / −3 mm, exit after 5 laps.
 
 | Config | Ring | Coils | Pulses | Exit speed | Time | Efficiency (KE / source) |
 |---|---|---|---|---|---|---|
-| `toy2` | R = 0.25 m | 2 | 10 | 6.0 m/s | 1.93 s | 1.0 % |
-| `ring4` | R = 0.25 m | 4 | 20 | 8.0 m/s | 1.52 s | 1.4 % |
-| `ring8` | R = 0.125 m | 8 | 40 | 10.6 m/s | 0.59 s | 1.9 % |
+| `toy2` | R = 0.25 m | 2 | 10 | 5.8 m/s | 1.98 s | 0.9 % |
+| `ring4` | R = 0.25 m | 4 | 20 | 7.9 m/s | 1.55 s | 1.2 % |
+| `ring8` | R = 0.125 m | 8 | 40 | 10.5 m/s | 0.61 s | 1.7 % |
 
 What they show (sensible, not optimised):
 - Each pulse adds less speed as the ball gets faster, because it spends less time in the coil.
@@ -333,13 +347,13 @@ time (vs 4–24 % above):
 
 | Config | Exit speed | vs short window | Source energy | Efficiency |
 |---|---|---|---|---|
-| `toy2_long` | 6.3 m/s | +6 % | 297 J (vs 8.7 J) | 0.03 % |
-| `ring4_long` | 8.9 m/s | +11 % | 230 J (vs 11.5 J) | 0.09 % |
-| `ring8_long` | 12.6 m/s | +19 % | 74 J (vs 14.6 J) | 0.54 % |
+| `toy2_long` | 6.2 m/s | +5 % | 316 J (vs 9.5 J) | 0.03 % |
+| `ring4_long` | 8.7 m/s | +10 % | 239 J (vs 12.6 J) | 0.08 % |
+| `ring8_long` | 12.3 m/s | +17 % | 81 J (vs 16.1 J) | 0.47 % |
 
 - The ball meets a coil that is already at full current instead of one still ramping up, so
   each pulse pushes a bit harder. The coil does nothing useful while the ball is out of its
-  reach (±55 mm), though. That time is pure I²R heat, 20–30× the energy for 6–19 % more speed.
+  reach (±55 mm), though. That time is pure I²R heat: 5–33× the energy for 5–17 % more speed.
   The denser the coils, the smaller the useless part, hence ring8 gains the most.
 
 **Schedules are exact but brittle.** Any position-based switching can be written as a time
@@ -347,7 +361,8 @@ schedule (that is how all six configs get theirs), but a schedule fits only the 
 it was computed for. With long windows the coil is at full current long before the ball arrives,
 so only the switch-off moment matters: a ball that arrives late meets an early switch-off, gets
 less push and arrives later still. A timing error therefore grows ~4× per pulse.
-- Rounding the stored times to 0.1 µs turned `toy2_long` from 6.32 into 5.28 m/s (0.1 mm
+- (Numbers from before the coil bore was widened to 7.5 mm.) Rounding the stored times to
+  0.1 µs turned `toy2_long` from 6.32 into 5.28 m/s (0.1 mm
   error at the 3rd switch-off, 144 mm by the 10th). Even 1e-12 s rounding changed the integrator's
   step pattern enough to show. So times are stored unrounded, and the replay is exact.
 - Same `toy2_long` schedule, physics changed slightly: bus 22.0 → 21.9 V gives 1.66 m/s

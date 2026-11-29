@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from . import config as config_mod
 from .femm_tables import DEFAULT_CACHE, get_table
 from .logs import format_event, format_record, write_records_csv
+from .ring import ball_offset, coil_fit
 from .simulator import Simulator
 from .table import CoilTable
 from .winding import wheeler_inductance, winding
@@ -51,6 +52,14 @@ def simulate(cfg, out_dir: str | None = None, *, visualize: bool = True,
                 f"peak force at {tab.i_top:.2f} A: "
                 f"{max(abs(tab.eval(x, tab.i_top)[0]) for x in tab.x):.3f} N, "
                 f"reach ±{tab.x_reach * 1000:.0f} mm")
+        L = ct.length_mm / 1000
+        fit = coil_fit(cfg.ring.radius_m, cfg.tube.outer_radius_mm / 1000, L)
+        off = ball_offset(cfg.ring.radius_m, cfg.tube.inner_radius_mm / 1000,
+                          cfg.projectile.radius_mm / 1000, L, fit)
+        line += (f"; fit over the curved tube: bore r_in={ct.r_in_mm} mm ≥ "
+                 f"{fit.min_bore_radius * 1000:.3f} mm needed, coil axis "
+                 f"{fit.axis_offset * 1000:.2f} mm inside the tube centreline, ball up to "
+                 f"{off * 1000:.2f} mm off the coil axis (FEMM assumes 0)")
         setup.append(line)
         say(line)
 
