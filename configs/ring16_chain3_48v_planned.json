@@ -1,0 +1,121 @@
+{
+  "name": "ring16_chain3_48v_planned",
+  "_comment": "ring16_cover with a chain projectile: three Ø7.5 mm steel balls with Ø6.8 mm steel spacer balls between them (rolling contacts) and a light 0.2 g plastic cage (catches pulls). Base for the grid search (configs/sweeps/ring16_chain3.json). FEMM tables go to 45 A.",
+  "coil_types": [
+    {
+      "name": "c16",
+      "r_in_mm": 6.2,
+      "r_out_mm": 14.2,
+      "length_mm": 37.6,
+      "wire": {
+        "d_cu_mm": 1.0,
+        "d_ins_mm": 1.06,
+        "material": "copper"
+      },
+      "outer_core": {
+        "material": "Soft magnetic ferrite (Fe-Ni-Zn-V)",
+        "r_in_mm": 14.2,
+        "r_out_mm": 16.2,
+        "length_mm": 41.6,
+        "cap_mm": 2.0
+      }
+    }
+  ],
+  "coils": [
+    {"type": "c16", "angle_deg": 30, "on_x_mm": -55.0, "off_x_mm": -6.0},
+    {"type": "c16", "angle_deg": 50, "on_x_mm": -55.0, "off_x_mm": -6.0},
+    {"type": "c16", "angle_deg": 70, "on_x_mm": -55.0, "off_x_mm": -6.0},
+    {"type": "c16", "angle_deg": 90, "on_x_mm": -55.0, "off_x_mm": -6.0},
+    {"type": "c16", "angle_deg": 110, "on_x_mm": -55.0, "off_x_mm": -6.0},
+    {"type": "c16", "angle_deg": 130, "on_x_mm": -55.0, "off_x_mm": -6.0},
+    {"type": "c16", "angle_deg": 150, "on_x_mm": -55.0, "off_x_mm": -6.0},
+    {"type": "c16", "angle_deg": 170, "on_x_mm": -55.0, "off_x_mm": -6.0},
+    {"type": "c16", "angle_deg": 190, "on_x_mm": -55.0, "off_x_mm": -6.0},
+    {"type": "c16", "angle_deg": 210, "on_x_mm": -55.0, "off_x_mm": -6.0},
+    {"type": "c16", "angle_deg": 230, "on_x_mm": -55.0, "off_x_mm": -6.0},
+    {"type": "c16", "angle_deg": 250, "on_x_mm": -55.0, "off_x_mm": -6.0},
+    {"type": "c16", "angle_deg": 270, "on_x_mm": -55.0, "off_x_mm": -6.0},
+    {"type": "c16", "angle_deg": 290, "on_x_mm": -55.0, "off_x_mm": -6.0},
+    {"type": "c16", "angle_deg": 310, "on_x_mm": -55.0, "off_x_mm": -6.0},
+    {"type": "c16", "angle_deg": 330, "on_x_mm": -55.0, "off_x_mm": -6.0}
+  ],
+  "projectile": {
+    "radius_mm": 3.75,
+    "material": "1018 Steel (hot rolled)",
+    "count": 3,
+    "gap_mm": 0.05,
+    "spacer_radius_mm": 3.4,
+    "c_rr_contact": 0.002,
+    "contact": "cage",
+    "mu_cage": 0.15,
+    "cage_mass_g": 0.2
+  },
+  "tube": {
+    "inner_radius_mm": 4.0,
+    "outer_radius_mm": 5.0,
+    "coil_clearance_mm": 0.2,
+    "c_rr": 0.003,
+    "drag_cd": 0.5
+  },
+  "ring": {
+    "radius_m": 0.125,
+    "exit_after_laps": 100000
+  },
+  "electronics": {
+    "topology": "C",
+    "v_oc": 48.0,
+    "r_int": 0.06,
+    "i_max": 40.0,
+    "i_sink_max": 0.0,
+    "capacity_ah": 6.0,
+    "v_oc_empty": 39.27,
+    "c_bus": 0.01,
+    "bus_clamp": {
+      "type": "brake",
+      "v_on": 53.0,
+      "v_off": 51.0,
+      "r": 2.0
+    },
+    "r_on": 0.01,
+    "v_diode": 0.7,
+    "r_diode": 0.02,
+    "v_clamp": 30.0,
+    "switch_delay_s": 1e-06,
+    "i_limit": 40.0,
+    "i_band": 0.5,
+    "ratings": {
+      "coil_current_a": 45.0,
+      "source_current_a": 40.0,
+      "bus_voltage_v": 60.0,
+      "switch_voltage_v": 72.0,
+      "coil_temp_c": 100.0
+    }
+  },
+  "start": {
+    "angle_deg": 18.0,
+    "v": 0.0
+  },
+  "table": {
+    "x_step_mm": 1.0,
+    "n_currents": 9,
+    "i_max": 45.0,
+    "coupling": "pair"
+  },
+  "run": {
+    "t_max_s": 3.0,
+    "log_dt_s": 0.005,
+    "viz_dt_s": 0.01,
+    "log_dt_active_s": 0.001,
+    "viz_const_dt_s": 0.005,
+    "viz_dt_active_s": 0.002
+  },
+  "controller": {
+    "mode": "planned",
+    "planner": {
+      "on_lead_scale": 0.5,
+      "off_lead_scale": 0.25,
+      "on_x_min_mm": -80.0
+    }
+  },
+  "description": "Best planned timing from sweeps/ring16_timing: chain3, 1.0 mm wire, 8 mm build, ferrite, 48 V, 40 A (planned on -55-0.5·v·rise off -6-0.25·v·fall); 3 s shot."
+}
