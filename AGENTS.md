@@ -39,6 +39,7 @@ When reading Markdown documents with images included or Mermaid diagrams - read 
 
 ## Layout
 
+- `README.md` — project overview, current results, setup and how to run (keep it in sync)
 - `docs/` — design notes and references (being filled in)
 - `femm/` — FEMM models (`.fem`) and MicroPython scripts (`.py`) that set up and run them;
   legacy Lua (`.lua`) kept for 4.2 compatibility; runners: `run-lua.sh`, `run-py.py`

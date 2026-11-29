@@ -287,6 +287,20 @@ What this says about the design:
   lap (`*_long` configs) give +4–17 % speed for 5–33× the energy. Power coils only near the ball.
 - **The switch-off point needs to move with speed.** A fixed −3 mm switch-off leaves current
   flowing 1–4 mm past the centre at higher speeds, so suck-back starts.
+- **Covering the ring helps** (`ring16_cover`): R = 125 mm; tube 10 mm OD (8 mm bore) with a
+  7.5 mm, 1.7 g ball; 16 coils of 1.0 mm wire (42 mm long, 0.37 Ω) over 8/9 of the ring with a
+  40° gap at the lock; PWM at 20 A; 10 mF bus. Result: **18.6 m/s in 0.41 s** (vs 10.5 m/s for
+  `ring8`), still gaining ~2 m/s per lap.
+  - Mechanical power 0.74 W; efficiency 0.54 % (56 J in, 48 J of it copper heat).
+  - The bus never rises: each coil's turn-off current flows straight into the next coil,
+    already on.
+  - Battery peak only 8.4 A: PWM duty is ~34 % and the 10 mF capacitor covers the ripple.
+  - Peak force is only ~0.4 N at 20 A. The small ball fills little of the 12.4 mm coil bore,
+    which the curve forces on a 42 mm coil.
+  - Turn-off takes ~0.35 ms, ~6.5 mm at 18 m/s, so the last pulses' current dies 3.7 mm past
+    the centre: suck-back again.
+  - Neighbours carry current together for 1 % of the time (coupling not modelled). The ball
+    runs up to 1.2 mm off the coil axis, so the axisymmetric FEMM model is rougher here.
 - **Timing must come from sensors on the real device.** A pre-coded time schedule reproduces
   a run exactly, but it is brittle. With long windows a timing error grows ~4× per pulse, and a
   0.1 V lower battery took one run from 6.3 to 1.7 m/s. See [electronics.md](electronics.md),

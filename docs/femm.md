@@ -351,6 +351,14 @@ back plus a brake chopper at 26 V, a 5 A PWM limit, a 1 µs switch delay, V_f(I)
   ~0.4 V, and the next coil draws it back out. The bus sits at 22.4 V between pulses.
 - No rating exceeded: coil 5.1 A, MOSFET 23.1 V, coil temperature +0.1 °C.
 
+`ring16_cover`: 16 coils over 8/9 of a 125 mm ring, tube 10 mm OD, 7.5 mm ball, 1.0 mm wire,
+20 A PWM, 10 mF bus. Results and what they mean are in [design.md](design.md) ("Simulation
+Results"). Simulator notes:
+- FEMM table: 64 positions × 8 currents (to 25 A), 2.5 min. L = 0.448 mH (Wheeler 0.450 mH).
+- 51 k steps, 11 s including both animations; 6295 PWM chops; energy ledger error ≤ 0.025 %.
+- Building it exposed a table-grid bug: a sweep range that was not a whole number of steps
+  (63.4 mm) left an uneven last step. The range is now rounded up to whole steps.
+
 ### First results (2026-11-29)
 
 All three use the same short coil: 20 mm long, winding r = 7.5–15 mm (over a tube of inner /

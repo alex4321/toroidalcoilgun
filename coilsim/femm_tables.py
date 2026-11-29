@@ -8,6 +8,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import math
 import os
 import subprocess
 import time
@@ -34,7 +35,8 @@ def table_job(cfg: Config, ct: CoilType) -> dict:
     half = max(ct.length_mm, ct.outer_core.length_mm if ct.outer_core else 0) / 2
     r_out = ct.outer_core.r_out_mm if ct.outer_core else ct.r_out_mm
     x_max = spec.x_max_mm or half + 3 * r_out
-    n_x = int(round(x_max / spec.x_step_mm))
+    n_x = math.ceil(x_max / spec.x_step_mm - 1e-9)    # whole steps, so the grid stays uniform
+    x_max = n_x * spec.x_step_mm
     i_max = spec.i_max or 1.25 * cfg.electronics.v_oc / w.resistance
     return {
         "coil": {"r_in": ct.r_in_mm, "r_out": ct.r_out_mm, "length": ct.length_mm,

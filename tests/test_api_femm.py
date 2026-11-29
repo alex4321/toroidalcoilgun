@@ -66,3 +66,12 @@ def test_femm_sweep_physics(toy_dict, tmp_path):
     assert t.eval(-0.01, 6.0)[0] > 0                          # pulled forward before centre
     assert t.eval(0.01, 6.0)[0] < 0                           # pulled back after it
     assert abs(t.eval(0.0, 6.0)[0]) < 0.05 * t.eval(-0.01, 6.0)[0]
+
+
+def test_table_job_grid_is_uniform_for_any_coil(toy_dict):
+    """The sweep range is rounded up to whole steps (63.4 mm once left a 1.4 mm last step)."""
+    toy_dict["coil_types"][0].update(length_mm=41.6, r_in_mm=8.0, r_out_mm=14.2)
+    cfg = config.load(toy_dict)
+    x = table_job(cfg, cfg.coil_types["short"])["x"]
+    steps = np.diff(x)
+    assert np.allclose(steps, 1.0) and x[-1] == 0.0 and x[0] <= -63.4

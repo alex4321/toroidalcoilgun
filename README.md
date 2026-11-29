@@ -1,0 +1,180 @@
+# Toroidal Coilgun
+
+Design and modelling of a **toroidal, low-voltage, low-current coilgun**. A steel ball circulates
+in a closed ring-shaped tube, and coils around the ring accelerate it over many laps instead of
+one barrel-length burst. When it is fast enough, a lock opens and the ball leaves tangentially
+into a barrel.
+
+![Toroidal coilgun layout](docs/resources/toroid_layout.png)
+
+The magnetics are solved with [FEMM](https://www.femm.info) (finite elements, run under Wine).
+A native-Python simulator (`coilsim/`) uses FEMM's results to simulate a whole shot: coil
+circuits, drive electronics, battery and ball mechanics.
+
+## Current results
+
+Each config runs 5 laps from rest with a 5 g steel ball (1.7 g in `ring16_cover`) and a 22 V bus
+(option C drive: energy recovered at turn-off).
+
+| Config | Coils | Ring radius | Exit speed | Time | Efficiency (ball KE / battery) |
+|---|---|---|---|---|---|
+| `toy2` | 2 | 250 mm | 5.8 m/s | 1.98 s | 0.90 % |
+| `ring4` | 4 | 250 mm | 7.9 m/s | 1.55 s | 1.24 % |
+| `ring8` | 8 | 125 mm | 10.5 m/s | 0.61 s | 1.72 % |
+| `toy2_long` | 2 | 250 mm | 6.1 m/s | 1.95 s | 0.03 % |
+| `ring4_long` | 4 | 250 mm | 8.6 m/s | 1.49 s | 0.08 % |
+| `ring8_long` | 8 | 125 mm | 12.3 m/s | 0.57 s | 0.47 % |
+| `ring8_realistic` | 8 | 125 mm | 8.5 m/s | 0.83 s | 1.30 % |
+| `ring16_cover` | 16 | 125 mm | 18.6 m/s | 0.41 s | 0.54 % |
+
+- **The coils so far are far too weak** for the 55–85 m/s target: the ball receives 0.05–0.7 W
+  of mechanical power, against the ~50–100 W the design estimates assume. Almost all input
+  energy becomes copper heat.
+- **Covering the ring with coils helps most** (`ring16_cover`).
+- **Timing on the real device needs sensors.** A fixed time schedule reproduces a simulated run
+  exactly, but it falls apart when anything changes slightly.
+
+Details and the reasoning are in [docs/design.md](docs/design.md) ("Simulation Results").
+
+## Repository layout
+
+| Path | What |
+|---|---|
+| [`docs/`](docs/) | Design notes: [design.md](docs/design.md) (concept, friction, tube, geometry, results), [electronics.md](docs/electronics.md) (battery, coil drive options, controller), [femm.md](docs/femm.md) (modelling approach and simulator internals) |
+| [`femm/`](femm/) | FEMM under Wine: setup script, runner `run-py.py`, FEMM-side script [`coil_table.py`](femm/coil_table.py), examples, Markdown copies of the FEMM manuals ([femm/README.md](femm/README.md)) |
+| [`coilsim/`](coilsim/) | The shot simulator (Python) |
+| [`configs/`](configs/) | Shot configurations (JSON), one per scenario |
+| [`tests/`](tests/) | pytest suite |
+| `data/tables/` | Cache of FEMM coil tables (generated, not tracked) |
+| `runs/` | Simulation outputs (generated, not tracked) |
+
+## Setup
+
+**1. FEMM (only needed to build coil tables).** FEMM 5 is a Windows program run under Wine. You
+need `wine` installed. Download the installer named in [femm/README.md](femm/README.md) into
+`femm/`, then:
+
+```bash
+cd femm && ./setup-wine.sh
+```
+
+This creates a private Wine prefix and installs FEMM into `femm/femm5/`. It is safe to re-run.
+
+**2. Python environment.**
+
+```bash
+python3 -m venv .venv
+```
+
+```bash
+.venv/bin/pip install -r requirements.txt
+```
+
+## Running
+
+**Tests.** The full suite takes ~25 s and includes one real FEMM sweep. Use `-m "not femm"` to
+skip it (no Wine needed):
+
+```bash
+.venv/bin/python -m pytest
+```
+
+```bash
+.venv/bin/python -m pytest -m "not femm"
+```
+
+**A shot.** This runs one config end to end:
+
+```bash
+.venv/bin/python -m coilsim configs/ring16_cover.json
+```
+
+1. It builds the FEMM force / flux-linkage table for each coil type, or reads it from
+   `data/tables/`. A new coil type takes ~2–3 min; a cached one is instant.
+2. It simulates the shot: coil circuits, PWM, bus and battery, ball mechanics, lock.
+3. It writes to `runs/<name>/`:
+
+| File | Content |
+|---|---|
+| `log.txt` | Coil-type summary, peak stresses, then one line per logged instant ("at time t: mechanical state …, electrical state …") interleaved with events (coil on/off, current decayed, lap, lock opens, warning flags) |
+| `records.csv` | The same data as columns: position, speed, forces, bus and battery, per-coil state / current / voltage / temperature, energy ledger |
+| `summary.json` | Exit speed, efficiency, energy breakdown, peaks, exceeded ratings, the full config |
+| `summary.png` | Speed, coil currents, forces, voltages, energy, coil temperatures over time |
+| `shot_constant.gif` | Animation, equal simulated time per frame: the ball moves as fast as it really does |
+| `shot_variable.gif` | Animation in slow motion around each pulse, faster while coasting; each frame shows its own Δt |
+
+Options: `--out DIR` (another output directory), `--frames` (also every frame as PNG),
+`--no-viz` (no plots, much faster).
+
+**Coil timing.** Configs drive their coils from a time schedule (`controller.mode: "schedule"`).
+To regenerate it from the coils' position windows (`on_x_mm` / `off_x_mm`), for example after
+changing any parameter, run:
+
+```bash
+.venv/bin/python -m coilsim.schedule configs/ring16_cover.json
+```
+
+This rewrites the config's schedule in place; `--dry-run` only prints it. Or set
+`"controller": {"mode": "position"}` to switch on positions directly (ideal sensors).
+
+**From Python.**
+
+```python
+from coilsim.api import simulate
+
+res = simulate("configs/ring8.json", "runs/ring8")      # or a dict, or out_dir=None
+print(res.summary["v_end"], res.summary["peaks"])
+print("\n".join(res.lines[:20]))                         # the human-readable log
+```
+
+**FEMM directly.** Scripts run inside FEMM's own Python (MicroPython):
+
+```bash
+femm/run-py.py femm/examples/hello_mpy.py
+```
+
+## Writing a config
+
+Copy one from `configs/` and edit it. Lengths in mm unless the key says otherwise; angles are
+measured from the lock along the direction of travel. Each section, with its key fields:
+
+| Section | Key fields |
+|---|---|
+| `coil_types` | `r_in_mm`, `r_out_mm`, `length_mm`; `wire` (`d_cu_mm`, `d_ins_mm`, `material`: `copper` / `aluminium` / own properties); optional `outer_core` |
+| `coils` | one per coil: `type`, `angle_deg` (centre), `on_x_mm` / `off_x_mm` (position window relative to the coil centre, negative = before it) |
+| `projectile` | `radius_mm`, `material` (FEMM library name), optional `mass_g`, `rolling` |
+| `tube` | `inner_radius_mm`, `outer_radius_mm`, `coil_clearance_mm`, `c_rr` (rolling resistance), `drag_cd` |
+| `ring` | `radius_m`, `exit_after_laps` |
+| `electronics` | `topology` (`A` / `B` / `C`, see [electronics.md](docs/electronics.md)), source `v_oc` / `r_int` / `i_max` / `i_sink_max` / `capacity_ah` / `v_oc_empty`, `c_bus`, `bus_clamp` (TVS or brake chopper), `r_on`, `v_diode` / `r_diode`, `switch_delay_s`, PWM `i_limit` / `i_band`, `ratings` |
+| `start` | `angle_deg`, `v`, `coil_temp_c` |
+| `controller` | `mode` (`schedule` / `position`), `schedule`: list of `{"t_ms", "on": [coil numbers]}` |
+| `table` | FEMM sweep: `x_step_mm`, `n_currents`, `i_max` |
+| `run` | `t_max_s`, logging and animation intervals, integrator limits |
+
+Loading validates the config. One check is that every straight coil fits over the curved tube;
+the error message gives the minimum bore. The full list of fields with defaults is in
+[coilsim/config.py](coilsim/config.py).
+
+## How it works
+
+```mermaid
+flowchart LR
+    C[configs/*.json] --> W[coilsim wrapper]
+    W -- table missing --> F[FEMM, femm/coil_table.py]
+    F --> T[(data/tables: force and flux linkage of x, i)]
+    T --> W
+    W --> S[Simulator]
+    S --> R[runs/: log, CSV, plots, GIFs]
+```
+
+- **FEMM solves only static snapshots.** For each coil type it sweeps ball position × coil
+  current once (axisymmetric: the ring is unrolled locally around each coil) and records the
+  force on the ball and the coil's flux linkage.
+- **The simulator integrates everything in time.** It handles the coil circuits (drive
+  options A / B / C, PWM, delays, heating), the bus and battery (internal resistance, state of
+  charge, recuperation limit, clamp), the ball (rolling resistance, drag, laps, lock) and the
+  controller. It checks itself with an energy ledger that closes to < 0.05 %.
+- **Approximations:** single-coil tables (neighbouring coils' coupling is flagged when it would
+  matter, not modelled); no eddy currents in the ball; the ball on the coil axis.
+
+The full design is in [docs/femm.md](docs/femm.md).
