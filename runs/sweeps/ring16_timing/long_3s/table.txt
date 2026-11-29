@@ -1,0 +1,25 @@
+ball   | 0.8 mm wire, 4 mm build, ferrite   | 36 V | planned on -42.6-0.5·v·rise off -3-0.25·v·fall   |  25.8  46.5  65.2  70.5  70.7 | late  +0.08 m/s² | eff 0.3 % | uncov 0 % | src 16 A
+ball   | 0.8 mm wire, 4 mm build, ferrite   | 48 V | fixed on -55 off -3                              |  25.9  46.8  65.5  70.9  71.2 | late  +0.08 m/s² | eff 0.3 % | uncov 0 % | src 23 A
+ball   | 0.8 mm wire, 4 mm build, ferrite   | 48 V | planned on -42.6-0.5·v·rise off -3-0.25·v·fall   |  25.8  46.6  65.3  70.9  71.0 | late  +0.04 m/s² | eff 0.3 % | uncov 0 % | src 12 A
+ball   | 1.0 mm wire, 8 mm build, ferrite   | 36 V | fixed on -65 off -10                             |  44.2  74.0  82.7  82.9  82.9 | late  -0.32 m/s² | eff 0.5 % | uncov 5 % | src 36 A
+ball   | 1.0 mm wire, 8 mm build, ferrite   | 36 V | planned on -55-1·v·rise off -3-0.25·v·fall       |  49.3  77.0  90.1  90.8  90.7 | late  -0.32 m/s² | eff 0.4 % | uncov 14 % | src 37 A
+ball   | 1.0 mm wire, 8 mm build, ferrite   | 48 V | fixed on -65 off -10                             |  43.9  74.9  94.0  95.8  95.7 | late  -0.39 m/s² | eff 0.5 % | uncov 2 % | src 27 A
+ball   | 1.0 mm wire, 8 mm build, ferrite   | 48 V | planned on -42.6-1·v·rise off -3-0.25·v·fall     |  48.9  77.6  93.6  95.3  95.4 | late  +0.36 m/s² | eff 0.4 % | uncov 10 % | src 19 A
+ball   | 1.25 mm wire, 8 mm build, ferrite  | 36 V | fixed on -65 off -3                              |  25.1  44.6  63.1  68.6  68.9 | late  +0.10 m/s² | eff 0.4 % | uncov 0 % | src 19 A
+ball   | 1.25 mm wire, 8 mm build, ferrite  | 36 V | planned on -55-1·v·rise off -3-0.25·v·fall       |  25.0  44.3  62.7  68.4  68.7 | late  +0.09 m/s² | eff 0.4 % | uncov 0 % | src 19 A
+ball   | 1.25 mm wire, 8 mm build, ferrite  | 48 V | fixed on -65 off -3                              |  25.1  44.7  63.2  68.8  69.0 | late  -0.38 m/s² | eff 0.4 % | uncov 0 % | src 14 A
+ball   | 1.25 mm wire, 8 mm build, ferrite  | 48 V | planned on -55-1·v·rise off -3-0.25·v·fall       |  24.9  44.4  62.9  68.6  68.8 | late  -0.09 m/s² | eff 0.4 % | uncov 0 % | src 14 A
+chain3 | 0.8 mm wire, 4 mm build, ferrite   | 36 V | fixed on -65 off -6                              |  46.1  68.6  78.5  79.2  79.2 | late  -0.27 m/s² | eff 1.1 % | uncov 0 % | src 32 A
+chain3 | 0.8 mm wire, 4 mm build, ferrite   | 36 V | planned on -55-1·v·rise off -3-0.25·v·fall       |  46.6  68.1  76.8  77.6  77.5 | late  +0.16 m/s² | eff 0.9 % | uncov 3 % | src 36 A
+chain3 | 0.8 mm wire, 4 mm build, ferrite   | 48 V | fixed on -65 off -3                              |  47.9  70.1  79.0  79.7  79.6 | late  -0.53 m/s² | eff 1.0 % | uncov 0 % | src 26 A
+chain3 | 0.8 mm wire, 4 mm build, ferrite   | 48 V | planned on -55-1·v·rise off -3-0.25·v·fall       |  46.9  68.6  77.8  78.6  78.5 | late  -0.07 m/s² | eff 0.9 % | uncov 0 % | src 27 A
+chain3 | 1.0 mm wire, 8 mm build, ferrite   | 36 V | fixed on -65 off -10                             |  65.5  74.9  76.0  76.0  75.9 | late  -0.00 m/s² | eff 1.6 % | uncov 6 % | src 40 A
+chain3 | 1.0 mm wire, 8 mm build, ferrite   | 36 V | planned on -42.6-0.5·v·rise off -3-0.25·v·fall   |  65.0  76.3  78.1  78.2  78.0 | late  -0.27 m/s² | eff 1.7 % | uncov 5 % | src 26 A
+chain3 | 1.0 mm wire, 8 mm build, ferrite   | 48 V | fixed on -65 off -10                             |  70.3  87.2  88.6  88.4  88.4 | late  -0.19 m/s² | eff 1.5 % | uncov 9 % | src 31 A
+chain3 | 1.0 mm wire, 8 mm build, ferrite   | 48 V | planned on -55-0.5·v·rise off -6-0.25·v·fall     |  68.6  89.1  93.6  93.9  93.7 | late  -0.46 m/s² | eff 1.4 % | uncov 20 % | src 29 A
+chain3 | 1.25 mm wire, 8 mm build, ferrite  | 36 V | fixed on -65 off -6                              |  44.0  66.1  75.6  76.6  76.6 | late  +0.18 m/s² | eff 1.6 % | uncov 0 % | src 24 A
+chain3 | 1.25 mm wire, 8 mm build, ferrite  | 36 V | planned on -55-0.5·v·rise off -3-0.25·v·fall     |  44.7  65.5  74.6  75.4  75.4 | late  -0.17 m/s² | eff 1.6 % | uncov 0 % | src 23 A
+chain3 | 1.25 mm wire, 8 mm build, ferrite  | 48 V | fixed on -65 off -6                              |  43.7  66.0  76.4  77.3  77.4 | late  +0.27 m/s² | eff 1.6 % | uncov 0 % | src 19 A
+chain3 | 1.25 mm wire, 8 mm build, ferrite  | 48 V | planned on -42.6-1·v·rise off -3-0.25·v·fall     |  44.7  65.9  75.3  76.3  76.3 | late  +0.08 m/s² | eff 1.6 % | uncov 0 % | src 16 A
+
+[exited with code 0]

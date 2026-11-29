@@ -1,0 +1,31 @@
+07:43:51
+sweep ring16_timing: 540 runs, 14 workers
+sweep: 6 distinct coil table(s) to check / build
+FEMM: building pair table (3402 solves, 14 parallel instances) in /home/alex4321/Documents/coilgun/data/tables/pair-281e07f454e2
+FEMM: pair table done in 271 s
+FEMM: building pair table (3906 solves, 14 parallel instances) in /home/alex4321/Documents/coilgun/data/tables/pair-e00f6ceba1f4
+FEMM: pair table done in 279 s
+FEMM: building pair table (3906 solves, 14 parallel instances) in /home/alex4321/Documents/coilgun/data/tables/pair-f65e31d9aad4
+FEMM: pair table done in 295 s
+sweep: tables ready in 1066 s
+sweep: runs done in 3018 s
+model | projectile | coil | bus | electronics.i_limit | timing | valid | v_end | eff % | KE J | coil on | coupled % | apart ms | peak src A | bus min V | error
+pair | ball | 1.0 mm wire, 8 mm build, ferrite | 48 V | 40 | fixed on -65 off -10 | yes | 93.96 | 1.36 | 7.654 | 91 % | 0 | 0 | 27.1 | 46.4 | 
+pair | ball | 1.0 mm wire, 8 mm build, ferrite | 48 V | 40 | fixed on -65 off -6 | yes | 93.86 | 1.25 | 7.638 | 91 % | 3 | 0 | 27.2 | 46.4 | 
+pair | chain3 | 1.0 mm wire, 8 mm build, ferrite | 48 V | 40 | planned on -55-0.5·v·rise off -6-0.25·v·fall | yes | 93.58 | 4.31 | 34.970 | 91 % | 15 | 0 | 29.4 | 46.2 | 
+pair | ball | 1.0 mm wire, 8 mm build, ferrite | 48 V | 40 | planned on -42.6-1·v·rise off -3-0.25·v·fall | yes | 93.52 | 1.22 | 7.583 | 91 % | 5 | 0 | 19.3 | 46.8 | 
+pair | ball | 1.0 mm wire, 8 mm build, ferrite | 48 V | 40 | planned on -55-1·v·rise off -3-0.25·v·fall | yes | 93.45 | 1.07 | 7.572 | 92 % | 7 | 0 | 27.6 | 46.3 | 
+pair | ball | 1.0 mm wire, 8 mm build, ferrite | 48 V | 40 | planned on -55-0.5·v·rise off -3-0.25·v·fall | yes | 93.45 | 1.24 | 7.571 | 91 % | 2 | 0 | 27.0 | 46.4 | 
+pair | ball | 1.0 mm wire, 8 mm build, ferrite | 48 V | 40 | fixed on -65 off -3 | yes | 92.02 | 1.13 | 7.342 | 92 % | 6 | 0 | 27.2 | 46.4 | 
+pair | ball | 1.0 mm wire, 8 mm build, ferrite | 48 V | 40 | planned on -42.6-0.5·v·rise off -3-0.25·v·fall | yes | 91.80 | 1.62 | 7.306 | 89 % | 0 | 0 | 14.7 | 47.1 | 
+pair | ball | 1.0 mm wire, 8 mm build, ferrite | 48 V | 40 | planned on -55-1·v·rise off -6-0.25·v·fall | yes | 91.22 | 1.07 | 7.215 | 92 % | 4 | 0 | 27.2 | 46.4 | 
+pair | ball | 1.0 mm wire, 8 mm build, ferrite | 48 V | 40 | planned on -55-0.5·v·rise off -6-0.25·v·fall | yes | 91.10 | 1.25 | 7.195 | 91 % | 1 | 0 | 26.7 | 46.4 | 
+pair | ball | 1.0 mm wire, 8 mm build, ferrite | 48 V | 40 | planned on -42.6-1·v·rise off -6-0.25·v·fall | yes | 91.06 | 1.23 | 7.189 | 90 % | 3 | 0 | 18.2 | 46.9 | 
+pair | ball | 1.0 mm wire, 8 mm build, ferrite | 36 V | 40 | planned on -55-1·v·rise off -3-0.25·v·fall | yes | 90.12 | 1.14 | 7.042 | 92 % | 10 | 0 | 36.6 | 33.8 | 
+pair | ball | 1.0 mm wire, 8 mm build, ferrite | 36 V | 40 | planned on -42.6-1·v·rise off -3-0.25·v·fall | yes | 90.05 | 1.25 | 7.030 | 92 % | 9 | 0 | 25.0 | 34.5 | 
+pair | ball | 1.0 mm wire, 8 mm build, ferrite | 36 V | 40 | planned on -55-0.5·v·rise off -3-0.25·v·fall | yes | 89.90 | 1.25 | 7.007 | 92 % | 8 | 0 | 36.0 | 33.8 | 
+pair | ball | 1.0 mm wire, 8 mm build, ferrite | 48 V | 40 | planned on -42.6-0.5·v·rise off -6-0.25·v·fall | yes | 89.51 | 1.69 | 6.946 | 87 % | 0 | 0 | 14.1 | 47.2 | 
+→ runs/sweeps/ring16_timing/results.csv, best config runs/sweeps/ring16_timing/best.json
+08:51:56
+
+[exited with code 0]

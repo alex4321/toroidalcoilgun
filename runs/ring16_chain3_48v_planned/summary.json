@@ -1,0 +1,309 @@
+{
+ "name": "ring16_chain3_48v_planned",
+ "outcome": "timeout",
+ "t_end_s": 3.000000553910998,
+ "steps": 1434215,
+ "laps": 336,
+ "v_end": 93.66750854513239,
+ "v_max": 93.9668734805373,
+ "ke_end_J": 48.700308215711594,
+ "ke_translational_J": 35.036608787138356,
+ "energy_J": {
+  "source": 2485.9281177113485,
+  "source_r_int": 58.45904913137324,
+  "coil_joule": 1374.3764784647224,
+  "switch": 60.74721105420443,
+  "diode_clamp": 100.13776762585715,
+  "bus_clamp": 0.0,
+  "friction": 766.0009976088969,
+  "drag": 29.267053358448297,
+  "ball_contact": 22.863081442971467,
+  "clip": 2.616814470719456e-05,
+  "model_switch": 16.526924010529864,
+  "cap": -0.534949931278847,
+  "w_mag": 0.39517695636656824,
+  "mech_work": 866.8314406251777
+ },
+ "efficiency": 0.014093975017827366,
+ "ledger_error_max": 0.00927951170278303,
+ "flag_time_s": 0.6106056593655634,
+ "pair_time_s": 2.471765091622278,
+ "pair_switches": 5543,
+ "coil_on_fraction": 0.9120699447870032,
+ "peaks": {
+  "coil_current_a": 40.3982681891778,
+  "source_current_a": 29.39308885195035,
+  "source_sink_a": 0.0,
+  "bus_voltage_v": 48.0,
+  "bus_voltage_min_v": 46.236202934744156,
+  "switch_voltage_v": 48.86853728729155,
+  "coil_temp_c": 22.19828485712245,
+  "clamp_power_w": 0.0
+ },
+ "ratings_exceeded": {},
+ "pwm_chops": 31849,
+ "brake_activations": 0,
+ "coil_temp_end_c": [
+  22.19828485712245,
+  22.156666320577134,
+  22.122829540322456,
+  22.10106853443699,
+  22.085781908646663,
+  22.077373246588188,
+  22.07035290993895,
+  22.066032323606585,
+  22.0613412388929,
+  22.05638706416326,
+  22.052583327681443,
+  22.04885185975675,
+  22.045138723103854,
+  22.04233154240097,
+  22.039422808661683,
+  22.028297584478675
+ ],
+ "charge_drawn_c": 51.80146638531798,
+ "v_oc_end": 47.9790635740026,
+ "chain_min_contact_N": -1.4576846425896421,
+ "chain_tension_time_s": 0.0,
+ "config": {
+  "name": "ring16_chain3_48v_planned",
+  "coil_types": {
+   "c16": {
+    "name": "c16",
+    "r_in_mm": 6.2,
+    "r_out_mm": 14.2,
+    "length_mm": 37.6,
+    "wire": {
+     "d_cu_mm": 1.0,
+     "d_ins_mm": 1.06,
+     "material": "copper",
+     "resistivity": 1.72e-08,
+     "temp_coeff": 0.00393,
+     "density": 8960.0,
+     "specific_heat": 385.0
+    },
+    "outer_core": {
+     "material": "Soft magnetic ferrite (Fe-Ni-Zn-V)",
+     "r_in_mm": 14.2,
+     "r_out_mm": 16.2,
+     "length_mm": 41.6,
+     "cap_mm": 2.0
+    }
+   }
+  },
+  "coils": [
+   {
+    "type": "c16",
+    "angle_deg": 30,
+    "on_x_mm": -55.0,
+    "off_x_mm": -6.0,
+    "polarity": 1
+   },
+   {
+    "type": "c16",
+    "angle_deg": 50,
+    "on_x_mm": -55.0,
+    "off_x_mm": -6.0,
+    "polarity": 1
+   },
+   {
+    "type": "c16",
+    "angle_deg": 70,
+    "on_x_mm": -55.0,
+    "off_x_mm": -6.0,
+    "polarity": 1
+   },
+   {
+    "type": "c16",
+    "angle_deg": 90,
+    "on_x_mm": -55.0,
+    "off_x_mm": -6.0,
+    "polarity": 1
+   },
+   {
+    "type": "c16",
+    "angle_deg": 110,
+    "on_x_mm": -55.0,
+    "off_x_mm": -6.0,
+    "polarity": 1
+   },
+   {
+    "type": "c16",
+    "angle_deg": 130,
+    "on_x_mm": -55.0,
+    "off_x_mm": -6.0,
+    "polarity": 1
+   },
+   {
+    "type": "c16",
+    "angle_deg": 150,
+    "on_x_mm": -55.0,
+    "off_x_mm": -6.0,
+    "polarity": 1
+   },
+   {
+    "type": "c16",
+    "angle_deg": 170,
+    "on_x_mm": -55.0,
+    "off_x_mm": -6.0,
+    "polarity": 1
+   },
+   {
+    "type": "c16",
+    "angle_deg": 190,
+    "on_x_mm": -55.0,
+    "off_x_mm": -6.0,
+    "polarity": 1
+   },
+   {
+    "type": "c16",
+    "angle_deg": 210,
+    "on_x_mm": -55.0,
+    "off_x_mm": -6.0,
+    "polarity": 1
+   },
+   {
+    "type": "c16",
+    "angle_deg": 230,
+    "on_x_mm": -55.0,
+    "off_x_mm": -6.0,
+    "polarity": 1
+   },
+   {
+    "type": "c16",
+    "angle_deg": 250,
+    "on_x_mm": -55.0,
+    "off_x_mm": -6.0,
+    "polarity": 1
+   },
+   {
+    "type": "c16",
+    "angle_deg": 270,
+    "on_x_mm": -55.0,
+    "off_x_mm": -6.0,
+    "polarity": 1
+   },
+   {
+    "type": "c16",
+    "angle_deg": 290,
+    "on_x_mm": -55.0,
+    "off_x_mm": -6.0,
+    "polarity": 1
+   },
+   {
+    "type": "c16",
+    "angle_deg": 310,
+    "on_x_mm": -55.0,
+    "off_x_mm": -6.0,
+    "polarity": 1
+   },
+   {
+    "type": "c16",
+    "angle_deg": 330,
+    "on_x_mm": -55.0,
+    "off_x_mm": -6.0,
+    "polarity": 1
+   }
+  ],
+  "projectile": {
+   "radius_mm": 3.75,
+   "material": "1018 Steel (hot rolled)",
+   "length_mm": 7.5,
+   "corner_radius_mm": 3.75,
+   "mass_g": null,
+   "rolling": true,
+   "count": 3,
+   "gap_mm": 0.05,
+   "contact": "cage",
+   "mu_ball": 0.1,
+   "spacer_radius_mm": 3.4,
+   "c_rr_contact": 0.002,
+   "mu_cage": 0.15,
+   "cage_mass_g": 0.2
+  },
+  "tube": {
+   "inner_radius_mm": 4.0,
+   "outer_radius_mm": 5.0,
+   "coil_clearance_mm": 0.2,
+   "c_rr": 0.003,
+   "mu_slide": 0.1,
+   "drag_cd": 0.5,
+   "air_density": 1.2
+  },
+  "ring": {
+   "radius_m": 0.125,
+   "exit_after_laps": 100000,
+   "gravity": 9.81
+  },
+  "electronics": {
+   "topology": "C",
+   "v_oc": 48.0,
+   "r_int": 0.06,
+   "i_max": 40.0,
+   "i_sink_max": 0.0,
+   "capacity_ah": 6.0,
+   "v_oc_empty": 39.27,
+   "c_bus": 0.01,
+   "bus_clamp": {
+    "type": "brake",
+    "v_on": 53.0,
+    "v_off": 51.0,
+    "r": 2.0
+   },
+   "r_on": 0.01,
+   "v_diode": 0.7,
+   "r_diode": 0.02,
+   "v_clamp": 30.0,
+   "switch_delay_s": 1e-06,
+   "i_limit": 40.0,
+   "i_band": 0.5,
+   "ratings": {
+    "coil_current_a": 45.0,
+    "source_current_a": 40.0,
+    "bus_voltage_v": 60.0,
+    "switch_voltage_v": 72.0,
+    "coil_temp_c": 100.0
+   }
+  },
+  "start": {
+   "angle_deg": 18.0,
+   "v": 0.0,
+   "coil_temp_c": 20.0
+  },
+  "controller": {
+   "mode": "planned",
+   "schedule": [],
+   "pulses": [],
+   "pulses_file": null,
+   "planner": {
+    "on_lead_s": null,
+    "off_lead_s": null,
+    "on_lead_scale": 0.5,
+    "off_lead_scale": 0.25,
+    "on_x_min_mm": -80.0
+   },
+   "derived_from": null
+  },
+  "table": {
+   "x_step_mm": 1.0,
+   "x_max_mm": null,
+   "n_currents": 9,
+   "i_max": 45.0,
+   "coupling": "pair",
+   "pair_n_sigma": 6,
+   "pair_n_share": 7
+  },
+  "run": {
+   "t_max_s": 3.0,
+   "log_dt_s": 0.005,
+   "log_dt_active_s": 0.001,
+   "ds_max_mm": 0.2,
+   "dt_max_s": 0.0002,
+   "dt_min_s": 2e-07,
+   "di_frac": 0.01,
+   "viz_const_dt_s": 0.005,
+   "viz_dt_s": 0.01,
+   "viz_dt_active_s": 0.002
+  }
+ }
+}

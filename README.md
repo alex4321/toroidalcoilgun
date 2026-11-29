@@ -39,13 +39,13 @@ in `ring16_chain3*`, a 12 g rod in `ring8_core_rod*`) and a 22 V bus (36 V where
 | `ring16_chain3_36v` (chain Ø7.5, ferrite, 40 A PWM, 36 V) | 16 | 125 mm | 41.9 m/s | 0.15 s | 10.44 % |
 | **`ring16_chain3_36v_early`** (same, coils on early, pair-coupled model) | 16 | 125 mm | **49.6 m/s** | 0.14 s | 8.76 % |
 
-- **Best so far: 49.6 m/s at 8.8 % efficiency** (`ring16_chain3_36v_early`). That is a chain of
+- **Best 5-lap run: 49.6 m/s at 8.8 % efficiency** (`ring16_chain3_36v_early`). That is a chain of
   three Ø7.5 mm balls (spacers + light cage), 16 ferrite-shelled coils covering the ring, 40 A
   PWM and a 36 V bus, with each coil switched on early so its current is built up when the
   chain arrives. At speed the limit is how fast each coil's current can build up (L·I/V), so
   voltage and early switch-on matter as much as current. Neighbouring coils are modelled
   together with two-coil FEMM tables, and barely couple (ferrite shells). One coil at a time
-  gives 41.9 m/s at 10.4 %. Speed levels off at ~55 m/s with more laps.
+  gives 41.9 m/s at 10.4 %. With 48 V and per-pulse timing, 3 s shots reach ~94–96 m/s (below).
 - **The air-core, single-ball coils tested first were far too weak** for the 55–85 m/s target:
   0.05–0.7 W of mechanical power against the ~50–100 W the design estimates assume.
 - **An outer core (iron, or ferrite, which works as well here) doubles the force at the same
@@ -61,6 +61,22 @@ in `ring16_chain3*`, a 12 g rod in `ring8_core_rod*`) and a 22 V bus (36 V where
   ball.
 - **Timing on the real device needs sensors.** A fixed time schedule reproduces a simulated run
   exactly, but it falls apart when anything changes slightly.
+
+**3 s shots, best timings** (sweep `configs/sweeps/ring16_timing.json`; 1.0 mm wire, 8 mm
+build, ferrite, 40 A, two-coil model; summaries in `runs/<config>/`):
+
+| Config | Projectile | Bus | Timing | v at 0.5 / 0.75 / 3 s |
+|---|---|---|---|---|
+| `ring16_ball_48v` | 1 ball Ø7.5 (1.7 g) | 48 V | fixed windows | 74.9 / 89.0 / **95.7 m/s** |
+| `ring16_ball_36v_planned` | 1 ball Ø7.5 | 36 V | planned per pulse | 77.0 / 87.3 / 90.7 m/s |
+| `ring16_chain3_48v` | chain3 + cage + spacers (8 g) | 48 V | fixed windows | 87.2 / 88.5 / 88.4 m/s |
+| `ring16_chain3_48v_planned` | chain3 + cage + spacers | 48 V | planned per pulse | 89.1 / 93.0 / **93.7 m/s** |
+
+- **Speed levels off within ~0.75 s** (93–100 % of the final speed). After that, wall
+  friction and drag (∝ v²) eat what the capped coil current can give in a shorter and
+  shorter pass. Efficiency at the plateau is 0.4–1.5 %.
+- Next levers, roughly: less friction beats more power (v ∝ (V·I)^0.2 but ∝ friction^−0.4).
+  See design.md, "Where More Speed Could Come From" and "TODO".
 
 Details and the reasoning are in [docs/design.md](docs/design.md) ("Simulation Results").
 

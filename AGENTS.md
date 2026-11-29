@@ -50,7 +50,8 @@ When reading Markdown documents with images included or Mermaid diagrams - read 
   or `python -m coilsim configs/<name>.json`
 - `configs/` — shot configurations (JSON); `tests/` — pytest (`-m "not femm"` skips the
   FEMM integration test)
-- `data/tables/` (FEMM table cache) and `runs/` (shot outputs) are generated, not tracked
+- `data/tables/` (FEMM table cache) and `runs/` (shot outputs) are generated, not tracked;
+  selected result snapshots in `runs/` are force-added (`git add -f`), GIFs and records excluded
 
 ## Running
 
