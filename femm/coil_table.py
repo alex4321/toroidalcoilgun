@@ -9,9 +9,12 @@
 #   ball:  radius, length, corner, material             projectile: a rounded rod (sphere when
 #                                                       length = 2·radius = 2·corner); material
 #                                                       from FEMM's library
+#          count, gap                                   optional: a chain of `count` such balls
+#                                                       in a row, `gap` mm apart
 #   x:     projectile positions relative to the coil centre (axial, +x = travel direction)
 #   i:     coil currents
-#   out:   CSV path; rows x_mm, i_A, force_N, flux_Wb
+#   out:   CSV path; rows x_mm, i_A, force_N, flux_Wb (+ f1_N … fn_N per ball of a chain,
+#          front ball first)
 #
 # Axisymmetric: r horizontal, z = tube axis. The ball stays at z = 0 on the axis and the coil
 # (with its outer core) is moved instead: the ball's nodes sit on the r = 0 axis, the coil's do
@@ -23,7 +26,7 @@ job = json.load(open(sys.argv[-1]))  # argv: [exe?, script, job.json]
 coil, core, ball = job["coil"], job.get("core"), job["ball"]
 xs, cur = job["x"], job["i"]
 
-COIL_GROUP, BALL_GROUP = 1, 2
+COIL_GROUP, BALL_GROUP = 1, 2          # balls of a chain: groups 2, 3, … (front first)
 travel = max(abs(x) for x in xs)
 half = max(coil["length"], core["length"] if core else 0) / 2
 r_max = core["r_out"] if core else coil["r_out"]
@@ -73,15 +76,15 @@ if core:
     mi_clearselected()
     block((core["r_in"] + core["r_out"]) / 2, 0, core["material"], 0, group=COIL_GROUP)
 
-# projectile: half of a rounded rod on the axis, centred at z = 0 (radius rb, half-length hl,
-# corner radius c); a sphere when hl = c = rb
+# projectile: half of a rounded rod on the axis (radius rb, half-length hl, corner radius c;
+# a sphere when hl = c = rb). A chain is n of them, centred as a whole at z = 0, the front one
+# (towards +z, the direction of travel) first.
 rb = ball["radius"]
 hl = ball.get("length", 2 * rb) / 2
 c = ball.get("corner", rb)
+n_balls = ball.get("count", 1)
+pitch = 2 * hl + ball.get("gap", 0.0)
 EPS = 1e-9
-pts = [(0, -hl), (rb - c, -hl), (rb, -hl + c), (rb, hl - c), (rb - c, hl), (0, hl)]
-for p in pts:
-    mi_addnode(*p)
 
 
 def edge(p, q, arc):
@@ -93,13 +96,22 @@ def edge(p, q, arc):
         mi_addsegment(p[0], p[1], q[0], q[1])
 
 
-edge(pts[0], pts[1], False)
-edge(pts[1], pts[2], c > EPS)
-edge(pts[2], pts[3], False)
-edge(pts[3], pts[4], c > EPS)
-edge(pts[4], pts[5], False)
-mi_addsegment(0, -hl, 0, hl)                     # along the axis
-block(rb / 2, 0, ball["material"], min(rb, hl) / 10, group=BALL_GROUP)
+def rod(zc, group):
+    pts = [(0, zc - hl), (rb - c, zc - hl), (rb, zc - hl + c), (rb, zc + hl - c),
+           (rb - c, zc + hl), (0, zc + hl)]
+    for p in pts:
+        mi_addnode(*p)
+    edge(pts[0], pts[1], False)
+    edge(pts[1], pts[2], c > EPS)
+    edge(pts[2], pts[3], False)
+    edge(pts[3], pts[4], c > EPS)
+    edge(pts[4], pts[5], False)
+    mi_addsegment(0, zc - hl, 0, zc + hl)        # along the axis
+    block(rb / 2, zc, ball["material"], min(rb, hl) / 10, group=group)
+
+
+for k in range(n_balls):
+    rod(((n_balls - 1) / 2 - k) * pitch, BALL_GROUP + k)
 
 mi_makeABC(7, R_dom, 0, 0, 0)
 block(r_max + 2, R_dom / 2, "Air", 0)
@@ -115,21 +127,24 @@ for x in xs:
     z_coil = -x
     for i in cur:
         if i == 0:
-            rows.append((x, 0.0, 0.0, 0.0))
+            rows.append((x, 0.0, 0.0, 0.0) + (0.0,) * (n_balls if n_balls > 1 else 0))
             continue
         mi_modifycircprop("coil", 1, i)
         mi_analyze(1)
         mi_loadsolution()
-        mo_groupselectblock(BALL_GROUP)
-        fz = mo_blockintegral(19)
-        mo_clearblock()
+        per_ball = []
+        for k in range(n_balls):
+            mo_groupselectblock(BALL_GROUP + k)
+            per_ball.append(mo_blockintegral(19))
+            mo_clearblock()
         flux = mo_getcircuitproperties("coil")[2]
-        rows.append((x, i, fz, flux))
+        rows.append((x, i, sum(per_ball), flux) + (tuple(per_ball) if n_balls > 1 else ()))
     print("x = %.2f mm done (%.1f s)" % (x, time.time() - t0))
 
 f = open(job["out"], "w")
-f.write("x_mm,i_A,force_N,flux_Wb\n")
+f.write("x_mm,i_A,force_N,flux_Wb" +
+        "".join(",f%d_N" % (k + 1) for k in range(n_balls if n_balls > 1 else 0)) + "\n")
 for r in rows:
-    f.write("%.6g,%.6g,%.9g,%.9g\n" % r)
+    f.write(",".join("%.9g" % v for v in r) + "\n")
 f.close()
 print("wrote %d rows to %s in %.1f s" % (len(rows), job["out"], time.time() - t0))

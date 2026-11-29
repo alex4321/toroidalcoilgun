@@ -358,6 +358,14 @@ sphere rolls (`tube.c_rr`, +2/5 m spin inertia), a rod slides (`tube.mu_slide`, 
 config check samples the rod's whole surface to make sure it fits the curved bore, and
 reports the longest that would. Results: [design.md](design.md), "Simulation Results".
 
+**Ball chains.** `projectile.count` balls in a row, `gap_mm` apart (in FEMM: one block per
+ball, its own group; the CSV gets one force column per ball, front first, and mirroring maps
+ball k at −x to ball n−1−k at +x). The simulator moves the chain as one rolling body. From
+the per-ball forces and the common acceleration it computes the push at each contact, front to
+back: P_k = P_(k−1) + m_ball·a − F_k + friction_k (+ drag on the front ball). Rubbing at the
+contacts costs 2·μ_ball·ΣP_k (the surfaces slide at 2·v) and is in the energy ledger. A negative
+P_k means the coils would pull the chain apart there; it is logged, timed and summarised.
+
 `ring16_cover`: 16 coils over 8/9 of a 125 mm ring, tube 10 mm OD, 7.5 mm ball, 1.0 mm wire,
 20 A PWM, 10 mF bus. Results and what they mean are in [design.md](design.md) ("Simulation
 Results"). Simulator notes:

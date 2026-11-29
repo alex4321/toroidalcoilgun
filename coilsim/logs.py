@@ -16,6 +16,9 @@ def format_record(rec: dict, exit_after_laps: int) -> str:
     if idle:
         coils.append(f"{idle} idle")
     flag = "  [FLAG: coupled coils]" if rec["flag"] else ""
+    if rec.get("chain_min_contact") is not None:
+        flag += f"  [chain: tightest contact {rec['chain_min_contact']:+.3f} N" + (
+            ", PULLED APART]" if rec["chain_min_contact"] < 0 else "]")
     return (f"t={rec['t'] * 1000:9.3f} ms | mech: lap {rec['lap']}/{exit_after_laps} "
             f"θ={rec['angle_deg']:6.1f}° v={rec['v']:7.3f} m/s a={rec['a']:+8.1f} m/s² "
             f"F_coils={rec['f_mag']:+.3f} N F_loss={rec['f_fric'] + rec['f_drag']:.4f} N "

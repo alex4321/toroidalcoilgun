@@ -18,7 +18,10 @@ def _uniform_step(v: np.ndarray, what: str) -> float:
 
 
 class CoilTable:
-    def __init__(self, x_m: ArrayLike, i_a: ArrayLike, force: ArrayLike, flux: ArrayLike):
+    def __init__(self, x_m: ArrayLike, i_a: ArrayLike, force: ArrayLike, flux: ArrayLike,
+                 ball_forces: ArrayLike | None = None):
+        """ball_forces: optional (n_balls, len(x), len(i)) force on each ball of a chain, front
+        ball first (they sum to `force`)."""
         x = np.asarray(x_m, float)
         i = np.asarray(i_a, float)
         F = np.asarray(force, float)
@@ -41,11 +44,28 @@ class CoilTable:
         self.x, self.i, self.force, self.flux = x, i, F, lam
         self._kF = kF.tolist()        # plain lists: scalar lookups are much faster than numpy
         self._kL = kL.tolist()
+        self.ball_forces = None
+        self._kFb = []
+        if ball_forces is not None:
+            Fb = np.asarray(ball_forces, float)
+            if Fb.shape[1:] != F.shape:
+                raise ValueError("ball_forces must have shape (n_balls, len(x), len(i))")
+            self.ball_forces = Fb
+            for f in Fb:
+                k = np.empty_like(f)
+                k[:, 1:] = f[:, 1:] / i[1:] ** 2
+                k[:, 0] = k[:, 1]
+                self._kFb.append(k.tolist())
+
+    @property
+    def n_balls(self) -> int:
+        return len(self._kFb) or 1
 
     # -- construction helpers ---------------------------------------------------------------
     @classmethod
-    def from_half_sweep(cls, x_m, i_a, force, flux) -> "CoilTable":
-        """Mirror a sweep over x ≤ 0 (ending at 0): F is odd in x, λ is even."""
+    def from_half_sweep(cls, x_m, i_a, force, flux, ball_forces=None) -> "CoilTable":
+        """Mirror a sweep over x ≤ 0 (ending at 0): F is odd in x, λ is even. Mirroring a chain
+        swaps its ends, so ball k at −x is ball n−1−k at +x: F_k(−x) = −F_(n−1−k)(x)."""
         x = np.asarray(x_m, float)
         F = np.asarray(force, float)
         lam = np.asarray(flux, float)
@@ -54,7 +74,12 @@ class CoilTable:
         xf = np.concatenate([x, -x[-2::-1]])
         Ff = np.concatenate([F, -F[-2::-1]])
         Lf = np.concatenate([lam, lam[-2::-1]])
-        return cls(xf, i_a, Ff, Lf)
+        Fbf = None
+        if ball_forces is not None:
+            Fb = np.asarray(ball_forces, float)
+            Fbf = np.stack([np.concatenate([Fb[k], -Fb[len(Fb) - 1 - k][-2::-1]])
+                            for k in range(len(Fb))])
+        return cls(xf, i_a, Ff, Lf, Fbf)
 
     @classmethod
     def synthetic(cls, L0=3e-3, dL=0.6e-3, width_m=0.008, x_max_m=0.05, dx_m=0.0005,
@@ -96,6 +121,26 @@ class CoilTable:
         dlam_di = kl + a * dkl_di
         dlam_dx = i * dkl_dx if inside else 0.0
         return F, lam, dlam_di, dlam_dx
+
+    def ball_force_list(self, x: float, i: float) -> list:
+        """Force on each ball of a chain (front first) at chain position x and current i."""
+        if not self._kFb:
+            return [self.eval(x, i)[0]]
+        if not self.x0 <= x <= self.x1:
+            return [0.0] * len(self._kFb)
+        u = (x - self.x0) / self.dx
+        ix = min(int(u), self.nx - 2)
+        fx = u - ix
+        w = abs(i) / self.di
+        j = min(int(w), self.ni - 2)
+        fi = min(w - j, 1.0)
+        out = []
+        for k in self._kFb:
+            r0, r1 = k[ix], k[ix + 1]
+            kf = ((r0[j] * (1 - fi) + r0[j + 1] * fi) * (1 - fx)
+                  + (r1[j] * (1 - fi) + r1[j + 1] * fi) * fx)
+            out.append(kf * i * i)
+        return out
 
     def coenergy(self, x: float, i: float, n: int = 32) -> float:
         """W' = ∫₀^i λ(x, i') di' (midpoint rule)."""

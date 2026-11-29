@@ -35,7 +35,7 @@ def table_job(cfg: Config, ct: CoilType) -> dict:
     half = max(ct.length_mm, ct.outer_core.length_mm if ct.outer_core else 0) / 2
     r_out = ct.outer_core.r_out_mm if ct.outer_core else ct.r_out_mm
     p = cfg.projectile
-    x_max = spec.x_max_mm or half + 3 * r_out + (p.length_mm / 2 - p.radius_mm)
+    x_max = spec.x_max_mm or half + 3 * r_out + (p.chain_length_mm / 2 - p.radius_mm)
     n_x = math.ceil(x_max / spec.x_step_mm - 1e-9)    # whole steps, so the grid stays uniform
     x_max = n_x * spec.x_step_mm
     i_max = spec.i_max or 1.25 * cfg.electronics.v_oc / w.resistance
@@ -43,9 +43,10 @@ def table_job(cfg: Config, ct: CoilType) -> dict:
         "coil": {"r_in": ct.r_in_mm, "r_out": ct.r_out_mm, "length": ct.length_mm,
                  "turns": w.turns, "wire_d": ct.wire.d_cu_mm},
         "core": core,
-        "ball": {"radius": p.radius_mm, "material": p.material} if p.is_sphere else
-                {"radius": p.radius_mm, "length": p.length_mm, "corner": p.corner_radius_mm,
-                 "material": p.material},          # spheres keep their old cache keys
+        "ball": ({"radius": p.radius_mm, "material": p.material} if p.is_sphere else
+                 {"radius": p.radius_mm, "length": p.length_mm, "corner": p.corner_radius_mm,
+                  "material": p.material})          # a single sphere keeps its old cache key
+                | ({"count": p.count, "gap": p.gap_mm} if p.count > 1 else {}),
         "x": [round(-x_max + k * spec.x_step_mm, 6) for k in range(n_x)] + [0.0],
         "i": [round(i_max * k / spec.n_currents, 6) for k in range(spec.n_currents + 1)],
     }
@@ -56,20 +57,26 @@ def job_hash(job: dict) -> str:
 
 
 def read_table_csv(path: str) -> CoilTable:
-    """Read the FEMM sweep CSV (x_mm, i_A, force_N, flux_Wb over x ≤ 0) and mirror it."""
+    """Read the FEMM sweep CSV (x_mm, i_A, force_N, flux_Wb [, f1_N …] over x ≤ 0) and mirror it."""
     with open(path) as f:
-        rows = [(float(r["x_mm"]), float(r["i_A"]), float(r["force_N"]), float(r["flux_Wb"]))
-                for r in csv.DictReader(f)]
+        rd = csv.DictReader(f)
+        balls = sorted((c for c in rd.fieldnames if c.startswith("f") and c.endswith("_N")
+                        and c[1:-2].isdigit()), key=lambda c: int(c[1:-2]))
+        rows = [(float(r["x_mm"]), float(r["i_A"]), float(r["force_N"]), float(r["flux_Wb"]),
+                 [float(r[c]) for c in balls]) for r in rd]
     xs = sorted({r[0] for r in rows})
     cs = sorted({r[1] for r in rows})
     F = np.zeros((len(xs), len(cs)))
     lam = np.zeros_like(F)
+    Fb = np.zeros((len(balls), len(xs), len(cs)))
     ix = {x: k for k, x in enumerate(xs)}
     jc = {c: k for k, c in enumerate(cs)}
-    for x, c, fz, fl in rows:
+    for x, c, fz, fl, fb in rows:
         F[ix[x], jc[c]] = fz
         lam[ix[x], jc[c]] = fl
-    return CoilTable.from_half_sweep(np.array(xs) / 1000, cs, F, lam)
+        for k, v in enumerate(fb):
+            Fb[k, ix[x], jc[c]] = v
+    return CoilTable.from_half_sweep(np.array(xs) / 1000, cs, F, lam, Fb if balls else None)
 
 
 def run_femm(job: dict, out_dir: str, log=print) -> str:

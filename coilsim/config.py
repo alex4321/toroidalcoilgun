@@ -90,14 +90,20 @@ class Controller:
 class Projectile:
     """A rounded rod along the tube: cylinder of radius r and length L whose ends are rounded
     with corner radius c. Defaults give a sphere (L = 2r, c = r); c = r with L > 2r is a capsule,
-    c = 0 a plain cylinder."""
+    c = 0 a plain cylinder.
+
+    Spheres can form a chain: `count` balls in a row, each rolling, moving together (as if
+    caged). The simulator checks whether the coils would pull them apart."""
     radius_mm: float
     material: str = "1018 Steel (hot rolled)"
     length_mm: Optional[float] = None         # default 2·radius
     corner_radius_mm: Optional[float] = None  # default radius
-    mass_g: Optional[float] = None            # default: solid steel of this shape
+    mass_g: Optional[float] = None            # one element; default: solid steel of this shape
     rolling: Optional[bool] = None            # default: a sphere rolls (+2/5 m of spin inertia),
                                               # anything else slides (tube.mu_slide)
+    count: int = 1                            # balls in the chain (spheres only)
+    gap_mm: float = 0.05                      # magnetic gap between neighbouring balls (FEMM)
+    mu_ball: float = 0.1                      # sliding friction where neighbouring balls touch
 
     def __post_init__(self):
         if self.length_mm is None:
@@ -122,10 +128,18 @@ class Projectile:
         return math.pi * r * r * (L - 2 * c) + 2 * end
 
     @property
-    def mass_kg(self) -> float:
+    def element_mass_kg(self) -> float:
         if self.mass_g is not None:
             return self.mass_g / 1000
         return STEEL_DENSITY * self.volume_m3
+
+    @property
+    def mass_kg(self) -> float:
+        return self.count * self.element_mass_kg
+
+    @property
+    def chain_length_mm(self) -> float:
+        return self.count * self.length_mm + (self.count - 1) * self.gap_mm
 
 
 @dataclass
@@ -242,6 +256,10 @@ class Config:
             raise ValueError("projectile: need 0 ≤ corner_radius ≤ radius and length ≥ 2·corner_radius")
         if p.rolling and not p.is_sphere:
             raise ValueError("projectile: only a sphere can roll; a rod slides (tube.mu_slide)")
+        if p.count < 1 or (p.count > 1 and not p.is_sphere):
+            raise ValueError("projectile: count ≥ 1, and only spheres form a chain")
+        if p.gap_mm <= 0 or p.mu_ball < 0:
+            raise ValueError("projectile: need gap_mm > 0 and mu_ball ≥ 0")
         if t.outer_radius_mm <= t.inner_radius_mm:
             raise ValueError("tube outer radius must exceed its inner radius (wall thickness > 0)")
         el = self.electronics

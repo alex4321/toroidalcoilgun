@@ -144,8 +144,11 @@ class Scene:
 
     def update(self, n: int) -> None:
         r, cfg = self.frames[n], self.cfg
-        bx, by = self.xy(self.R, r["angle_deg"])
-        self.ball.set_data([bx], [by])
+        p = cfg.projectile
+        pitch = math.degrees((p.length_mm + p.gap_mm) / 1000 / self.R)   # chain: one dot per ball
+        pts = [self.xy(self.R, r["angle_deg"] + ((p.count - 1) / 2 - k) * pitch)
+               for k in range(p.count)]
+        self.ball.set_data([q[0] for q in pts], [q[1] for q in pts])
         for w, c in zip(self.wedges, r["coils"]):
             w.set_color(STATE_COLOR[c["state"]])
         active = [c for c in r["coils"] if c["state"] != "idle"]

@@ -347,13 +347,45 @@ What this says about the design:
   - **Sliding friction wipes that out.** At μ = 0.1 every rod ends near 8.5 m/s, below the
     ball. The wall load m·v²/R grows with speed, and a rod also has more mass.
   - So the shape only pays off with rolling-like support on the wall: small wheels or captive
-    balls on the rod, or **a chain of balls** (a "coil-shotgun": each ball still rolls, and
-    together they fill the coil). That is the next projectile to model.
+    balls on the rod, or a chain of balls (below).
   - A straight rod must fit the curved bore: in the 11.1 mm bore on R = 125 mm, a Ø10 mm
     capsule can be up to 43 mm long, a Ø10 mm cylinder with 1 mm corners 36 mm, a Ø9 mm
     capsule 55 mm.
   - Rods want an earlier switch-off (−6 mm instead of −3 mm): a long rod's force profile is wider.
   - Reproducible: `ring8_core_rod` (μ 0.1) and `ring8_core_rod_lowfric` (μ 0.01).
+- **Ball chain ("coil-shotgun")**: N Ø10.7 mm balls in a row (0.05 mm magnetic gap), each
+  rolling, on the `ring8_core` coils. FEMM gives the force on each ball. The simulator moves
+  the chain as one body, computes the push at each ball-to-ball contact, and flags any contact
+  that would be pulled apart.
+
+  | Projectile | Work per pass at 7 A | μ between balls 0.1 (steel on steel) | μ ≈ 0 (rolling contacts) |
+  |---|---|---|---|
+  | 1 ball | 26 mJ | 14.5 m/s, 2.6 %, 0.53 J | — |
+  | 2 balls (10 g) | 74 mJ | 10.3 m/s, 2.1 % | 15.1 m/s, 6.8 %, 1.15 J |
+  | 3 balls (15 g) | 103 mJ | 7.4 m/s, 1.2 % | 13.9 m/s, 8.1 %, 1.45 J |
+  | 4 balls (20 g) | — | jams at the start | 12.3 m/s, 7.4 %, 1.52 J |
+
+  - **The balls squeeze each other.** In a coil they magnetise each other: at the coil centre
+    the end balls of a 3-ball chain are pulled toward the middle with ~18 N, while the net
+    force on the chain is ~0. This depends strongly on the gap: ~7 N at 0.5 mm.
+  - **Rubbing between balls kills a plain chain.** Neighbouring balls spin the same way, so
+    their surfaces slide past each other at 2·v under that squeeze. At μ = 0.1 this loss
+    (0.6–1.8 J) exceeds the chain's final kinetic energy, and a 4-ball chain jams.
+  - **With rolling contacts a chain is ~3× better than one ball**: 6.8–8.1 % efficiency, 2–3×
+    the exit energy, a similar speed (it is heavier). The gaps between balls weaken the
+    magnetic path, so it stays below a solid rod (285 mJ per pass for Ø10×30).
+  - **A free chain gets pulled apart at times** despite the squeeze: down to −0.07 … −1.2 N,
+    for 20–150 ms per shot. That happens when the front ball is in a coil's strong pull while
+    the rest are still outside. So the balls must be held together.
+  - **Practical construction:**
+    - *Not* a string through drilled holes: a rolling ball spins about the axis perpendicular
+      to the ring, so a hole along the direction of travel turns and winds up the string.
+    - Options: spacer balls (smaller balls between the main ones that do not touch the wall;
+      they counter-rotate, so the contacts roll instead of slide); a plastic cage pre-curved
+      to the ring radius, holding the balls in pockets (sets the spacing, prevents
+      separation, but the balls rub on the pockets); or a roller-chain style link (each ball
+      on a pin along its spin axis, link plates above and below; needs smaller balls).
+    - Spacers fix the rubbing but not separation; a cage fixes separation. Probably both.
 - **Timing must come from sensors on the real device.** A pre-coded time schedule reproduces
   a run exactly, but it is brittle. With long windows a timing error grows ~4× per pulse, and a
   0.1 V lower battery took one run from 6.3 to 1.7 m/s. See [electronics.md](electronics.md),

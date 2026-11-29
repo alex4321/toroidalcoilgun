@@ -28,7 +28,7 @@ from .winding import Winding, winding
 
 # energy accumulators, in order after the coil temperatures
 E_NAMES = ("source", "source_r_int", "coil_joule", "switch", "diode_clamp", "bus_clamp",
-           "friction", "drag", "mech_work")
+           "friction", "drag", "ball_contact", "mech_work")
 I_EPS = 1e-3          # A: below this a coil counts as carrying no current (active-coil check)
 OFF = "off"           # command: open the switches (the coil then decays, or is idle)
 LAND = 1.001          # step to just past a threshold, so the switch happens right at it
@@ -75,6 +75,8 @@ class Simulator:
         self.m_eff = effective_mass(self.m, p.rolling)
         self.rb = p.radius_mm / 1000
         self.mu_wall = cfg.tube.c_rr if p.rolling else cfg.tube.mu_slide
+        self.n_balls = p.count
+        self.mu_ball = p.mu_ball
         self.iv_bus = 2 + n
         self.iq = self.iv_bus + 1
         self.iT = self.iq + 1
@@ -111,6 +113,8 @@ class Simulator:
         dy = [0.0] * len(y)
         f_mag = i_bus = p_joule = p_sw = p_d = 0.0
         coil_info = []
+        nb = self.n_balls
+        f_balls = [0.0] * nb                         # magnetic force on each ball, front first
         for k, c in enumerate(self.coils):
             i = y[2 + k]
             st = states[k]
@@ -121,6 +125,10 @@ class Simulator:
                     coil_info.append((st, 0.0, 0.0, x, 0.0, temp))
                 continue
             F, lam, dli, dlx = c.table.eval(x, i)
+            if nb > 1:
+                fb = c.table.ball_force_list(x, i) if c.table.n_balls == nb else [F / nb] * nb
+                for k2 in range(nb):
+                    f_balls[k2] += fb[k2]
             R = c.winding.resistance_at(temp)
             d = coil_drive(el, st, i, v_bus)
             dy[2 + k] = (d.v_coil - R * i - dlx * v) / dli
@@ -138,8 +146,21 @@ class Simulator:
         normal = normal_force(self.m, v, cfg.ring.radius_m, cfg.ring.gravity)
         f_fr = friction_force(self.mu_wall, normal, v)
         f_dr = drag_force(cfg.tube.air_density, cfg.tube.drag_cd, self.rb, v)
+        # chain: push at each ball-to-ball contact (front first) for the common acceleration;
+        # neighbouring balls spin the same way, so their surfaces slide past each other at 2·v
+        contacts = []
+        f_bb = 0.0
+        if nb > 1:
+            a0 = (f_mag - f_fr - f_dr) / self.m_eff
+            m_e = self.m_eff / nb
+            push = 0.0
+            for k2 in range(nb - 1):
+                push += m_e * a0 - f_balls[k2] + f_fr / nb + (f_dr if k2 == 0 else 0.0)
+                contacts.append(push)
+            # sliding speed 2·v: like wall friction, it fades out smoothly at standstill
+            f_bb = friction_force(2 * self.mu_ball, sum(max(p_, 0.0) for p_ in contacts), v)
         dy[0] = v
-        dy[1] = (f_mag - f_fr - f_dr) / self.m_eff
+        dy[1] = (f_mag - f_fr - f_dr - f_bb) / self.m_eff
         dy[self.iv_bus] = (i_src - i_bus - i_cl) / el.c_bus
         dy[self.iq] = i_src
         e = self.ie
@@ -151,10 +172,12 @@ class Simulator:
         dy[e + 5] = v_bus * i_cl
         dy[e + 6] = f_fr * v
         dy[e + 7] = f_dr * v
-        dy[e + 8] = f_mag * v
+        dy[e + 8] = f_bb * v
+        dy[e + 9] = f_mag * v
         if detail:
             aux.update(f_mag=f_mag, f_fric=f_fr, f_drag=f_dr, i_src=i_src, i_bus=i_bus,
-                       i_clamp=i_cl, v_oc=v_oc, normal=normal, coils=coil_info)
+                       i_clamp=i_cl, v_oc=v_oc, normal=normal, coils=coil_info,
+                       contacts=contacts, f_balls=f_balls)
         return dy
 
     def busy(self, y, states) -> bool:
@@ -249,6 +272,9 @@ class Simulator:
                  "clamp_power_w": 0.0}
         exceeded: dict[str, float] = {}
         brake_events = 0
+        chain_min = None
+        tension_time = 0.0
+        in_tension = False
 
         def event(kind, text, coil=None):
             res.events.append(Event(t, kind, text, coil))
@@ -269,7 +295,7 @@ class Simulator:
             ecap = 0.5 * el.c_bus * y[self.iv_bus] ** 2
             E = {nm: y[self.ie + j] for j, nm in enumerate(E_NAMES)}
             losses = sum(E[nm] for nm in ("source_r_int", "coil_joule", "switch", "diode_clamp",
-                                          "bus_clamp", "friction", "drag")) + e_clip
+                                          "bus_clamp", "friction", "drag", "ball_contact")) + e_clip
             balance = E["source"] - ((ke - ke0) + w_mag + (ecap - ecap0) + losses)
             scale = max(abs(E["source"]), ke, 1e-9)
             rec = {
@@ -286,6 +312,7 @@ class Simulator:
                 "ledger_error": balance / scale,
                 "flag": flagged,
                 "busy": self.busy(y, states),
+                "chain_min_contact": min(aux["contacts"]) if aux["contacts"] else None,
             }
             res.records.append(rec)
             if on_record:
@@ -356,6 +383,15 @@ class Simulator:
                 event("stalled", "ball at rest with no coil active")
                 break
             dy, aux = self.deriv_detail(y, states, brake_on)
+            if aux["contacts"]:
+                cmin = min(aux["contacts"])
+                chain_min = cmin if chain_min is None else min(chain_min, cmin)
+                if cmin < 0 and not in_tension:
+                    k_open = aux["contacts"].index(cmin) + 1
+                    event("chain", f"balls {k_open} and {k_open + 1} (from the front) would be "
+                                   f"pulled apart ({cmin:.2f} N): a free chain separates here, "
+                                   f"a linked or caged one holds")
+                in_tension = cmin < 0
             if t >= next_log:
                 record(y, dy, aux, states)
                 next_log = t + (cfg.run.log_dt_active_s if self.busy(y, states) else cfg.run.log_dt_s)
@@ -366,6 +402,8 @@ class Simulator:
                 if q:
                     dt = min(dt, max(q[0][0] - t, 1e-12))
             y = self.rk4(y, dt, states, brake_on)
+            if in_tension:
+                tension_time += dt
             if command.count(OFF) < n:
                 on_time += dt
             t += dt
@@ -433,8 +471,8 @@ class Simulator:
             "laps": passes, "v_end": y[1], "v_max": v_max,
             "ke_end_J": last["ke"], "ke_translational_J": 0.5 * self.m * y[1] ** 2,
             "energy_J": {k: E[k] for k in ("source", "source_r_int", "coil_joule", "switch",
-                                           "diode_clamp", "bus_clamp", "friction", "drag", "clip",
-                                           "cap", "w_mag", "mech_work")},
+                                           "diode_clamp", "bus_clamp", "friction", "drag",
+                                           "ball_contact", "clip", "cap", "w_mag", "mech_work")},
             "efficiency": (0.5 * self.m * y[1] ** 2) / E["source"] if E["source"] > 0 else None,
             "ledger_error_max": max(abs(r["ledger_error"]) for r in res.records),
             "flag_time_s": flag_time,
@@ -446,5 +484,7 @@ class Simulator:
             "coil_temp_end_c": [y[self.iT + k] for k in range(n)],
             "charge_drawn_c": y[self.iq],
             "v_oc_end": open_circuit_voltage(el, y[self.iq]),
+            "chain_min_contact_N": chain_min,           # < 0: the coils pull the chain apart
+            "chain_tension_time_s": tension_time,
         }
         return res
