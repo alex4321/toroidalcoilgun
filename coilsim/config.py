@@ -122,15 +122,15 @@ class TableSpec:
 @dataclass
 class RunSpec:
     t_max_s: float = 10.0
-    log_dt_s: float = 1e-3          # log interval while all coils are idle
-    log_dt_active_s: float = 1e-4   # log interval while any coil carries current
+    log_dt_s: float = 1e-3          # log interval, normally
+    log_dt_active_s: float = 1e-4   # … while busy: a coil recuperating, or on and near the ball
     ds_max_mm: float = 0.2          # max ball travel per integration step
     dt_max_s: float = 2e-4
     dt_min_s: float = 2e-7
     di_frac: float = 0.01           # max current change per step, fraction of V_oc/R
     viz_const_dt_s: float = 0.005   # constant-time animation: simulated time per frame
     viz_dt_s: float = 0.01          # variable-time animation: frame interval while coasting
-    viz_dt_active_s: float = 1e-3   # … and while any coil is active
+    viz_dt_active_s: float = 1e-3   # … and while busy (see log_dt_active_s)
 
 
 @dataclass

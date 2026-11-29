@@ -98,6 +98,15 @@ def test_lossless_laps_and_exit(toy_dict):
     assert res.summary["v_end"] == pytest.approx(4.0)
 
 
+def test_coil_on_fraction(toy_dict):
+    always = make(toy_dict, projectile__mass_g=1e9, start__angle_deg=90,
+                  coils__0__on_x_mm=-40, coils__0__off_x_mm=40, run__t_max_s=0.01).run()
+    assert always.summary["coil_on_fraction"] == pytest.approx(1.0)
+    toy_dict["coils"] = []
+    never = make(toy_dict, start__v=4.0, ring__exit_after_laps=1).run()
+    assert never.summary["coil_on_fraction"] == 0.0
+
+
 def test_stalls_without_drive(toy_dict):
     toy_dict["coils"] = []
     res = make(toy_dict).run()

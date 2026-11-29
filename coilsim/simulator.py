@@ -126,6 +126,19 @@ class Simulator:
                        normal=normal, coils=coil_info)
         return dy
 
+    def busy(self, y, states) -> bool:
+        """Something worth watching closely: a coil recuperating, or an on coil near the ball.
+
+        A coil that is on while the ball is still out of its reach only builds up current and
+        heat; that is logged (and animated) at the coasting rate.
+        """
+        for k, c in enumerate(self.coils):
+            if states[k] == DECAY:
+                return True
+            if states[k] == ON and abs(self.ring.local_x(y[0], c.s)) < c.table.x_reach:
+                return True
+        return False
+
     def stored_magnetic(self, y) -> float:
         return sum(c.table.stored_energy(self.ring.local_x(y[0], c.s), y[2 + k])
                    for k, c in enumerate(self.coils) if y[2 + k] > 0)
@@ -173,6 +186,7 @@ class Simulator:
         off_since = [None] * self.n
         flagged = False
         flag_time = 0.0
+        on_time = 0.0
         v_max = abs(y[1])
         outcome = "timeout"
         steps = 0
@@ -210,6 +224,7 @@ class Simulator:
                 "energy": E | {"clip": e_clip, "ke": ke, "w_mag": w_mag, "cap": ecap - ecap0},
                 "ledger_error": balance / scale,
                 "flag": flagged,
+                "busy": self.busy(y, states),
             }
             res.records.append(rec)
             if on_record:
@@ -255,12 +270,13 @@ class Simulator:
             dy, aux = self.deriv_detail(y, states)
             if t >= next_log:
                 record(y, dy, aux, states)
-                busy = any(st != IDLE for st in states)
-                next_log = t + (cfg.run.log_dt_active_s if busy else cfg.run.log_dt_s)
+                next_log = t + (cfg.run.log_dt_active_s if self.busy(y, states) else cfg.run.log_dt_s)
             dt = self.choose_dt(y, dy, states)
             if more:                                 # land exactly on the next schedule entry
                 dt = min(dt, max(schedule[sched_i][0] - t, 1e-12))
             y = self.rk4(y, dt, states)
+            if ON in states:
+                on_time += dt
             t += dt
             steps += 1
             v_max = max(v_max, abs(y[1]))
@@ -298,5 +314,6 @@ class Simulator:
             "efficiency": (0.5 * self.m * y[1] ** 2) / E["source"] if E["source"] > 0 else None,
             "ledger_error_max": max(abs(r["ledger_error"]) for r in res.records),
             "flag_time_s": flag_time,
+            "coil_on_fraction": on_time / t if t > 0 else 0.0,   # time with ≥ 1 coil switched on
         }
         return res

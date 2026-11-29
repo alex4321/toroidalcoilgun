@@ -58,6 +58,7 @@ def simulate(cfg, out_dir: str | None = None, *, visualize: bool = True,
     s = res.summary
     say(f"{cfg.name}: {s['outcome']} after {s['t_end_s']:.3f} s, {s['laps']} laps, "
         f"v_end={s['v_end']:.3f} m/s, efficiency={100 * (s['efficiency'] or 0):.2f} %, "
+        f"a coil on {100 * s['coil_on_fraction']:.0f} % of the time, "
         f"ledger error ≤ {100 * s['ledger_error_max']:.3f} %, {s['steps']} steps")
 
     # merged log: records and events in time order
@@ -79,7 +80,8 @@ def simulate(cfg, out_dir: str | None = None, *, visualize: bool = True,
         with open(f["summary"], "w") as fh:
             json.dump(s | {"config": cfg.to_dict()}, fh, indent=1, default=str)
         if visualize:
-            from .viz import animate, summary_plot
+            from .animation import animate
+            from .viz import summary_plot
             f["summary_plot"] = os.path.join(out_dir, "summary.png")
             summary_plot(res.records, res.events, cfg, f["summary_plot"])
             counts = []

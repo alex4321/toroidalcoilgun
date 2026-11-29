@@ -33,14 +33,14 @@ def write_records_csv(records: list, path: str) -> None:
     names = [c["name"] for c in records[0]["coils"]]
     energy_keys = list(records[0]["energy"])
     cols = (["t", "s", "lap", "angle_deg", "v", "a", "f_mag", "f_fric", "f_drag", "normal",
-             "ke", "w_mag", "v_bus", "i_src", "i_bus", "ledger_error", "flag"]
+             "ke", "w_mag", "v_bus", "i_src", "i_bus", "ledger_error", "flag", "busy"]
             + [f"{n}_{k}" for n in names for k in ("state", "i", "v", "x_mm", "f")]
             + [f"E_{k}" for k in energy_keys])
     with open(path, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(cols)
         for r in records:
-            row = [r[k] for k in cols[:17]]
+            row = [r[k] for k in cols[:18]]
             for c in r["coils"]:
                 row += [c["state"], c["i"], c["v"], c["x_mm"], c["f"]]
             row += [r["energy"][k] for k in energy_keys]

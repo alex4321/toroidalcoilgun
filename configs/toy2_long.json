@@ -1,0 +1,62 @@
+{
+  "name": "toy2_long",
+  "_comment": "Variant of toy2: each coil switches on just after the ball passes the previous coil's centre (on_x = -(pitch - 1 mm) = -784.4 mm) and off 3 mm before its own centre, so one coil is on almost all the time. Runs in position mode (ideal sensors): a pre-coded time schedule is unstable with such long windows, its timing error grows ~4x per pulse.",
+  "coil_types": [
+    {
+      "name": "short",
+      "r_in_mm": 7.05,
+      "r_out_mm": 15.0,
+      "length_mm": 20.0,
+      "wire": {
+        "d_cu_mm": 0.5,
+        "d_ins_mm": 0.55
+      },
+      "outer_core": null
+    }
+  ],
+  "coils": [
+    {"type": "short", "angle_deg": 90, "on_x_mm": -784.4, "off_x_mm": -3},
+    {"type": "short", "angle_deg": 270, "on_x_mm": -784.4, "off_x_mm": -3}
+  ],
+  "projectile": {
+    "radius_mm": 5.35,
+    "material": "1018 Steel (hot rolled)",
+    "rolling": true
+  },
+  "tube": {
+    "bore_radius_mm": 5.55,
+    "outer_radius_mm": 7.05,
+    "c_rr": 0.003,
+    "drag_cd": 0.5
+  },
+  "ring": {
+    "radius_m": 0.25,
+    "exit_after_laps": 5
+  },
+  "electronics": {
+    "topology": "C",
+    "v_oc": 22.0,
+    "r_int": 0.06,
+    "i_max": 40.0,
+    "c_bus": 0.0022,
+    "r_on": 0.01,
+    "v_diode": 0.7,
+    "v_clamp": 30.0
+  },
+  "start": {
+    "angle_deg": 86,
+    "v": 0.0
+  },
+  "table": {
+    "x_step_mm": 1.0,
+    "n_currents": 6
+  },
+  "run": {
+    "t_max_s": 20.0,
+    "log_dt_s": 0.001,
+    "viz_dt_s": 0.02
+  },
+  "controller": {
+    "mode": "position"
+  }
+}

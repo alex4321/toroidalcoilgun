@@ -260,21 +260,29 @@ coilsim/                native Python:
   circuit.py              coil drive for options A / B / C, source with R_int and I_max
   simulator.py            coupled RK4 loop, schedule / position controller, lock, checks, ledger
   schedule.py             derive a schedule from a position run and write it into a config
-  logs.py, viz.py         text log, records CSV, summary plot, ring animation
+  logs.py, viz.py         text log, records CSV, summary plot
+  animation.py            ring animation (GIF / PNG frames), blitted and rendered in parallel
   api.py                  simulate(config, out_dir) — the one entry point
 tests/                  pytest: every module, analytic cases, one real FEMM sweep
 ```
 
 `simulate()` runs the whole chain: FEMM tables (or cache) → simulation → `log.txt` (state at
 every logged instant plus events), `records.csv`, `summary.json`, `summary.png` and two
-animations. Logging is every 0.1 ms while any coil carries current and every 1 ms while coasting.
+animations. Logging is every 0.1 ms while the run is *busy* (a coil recuperating, or on and within
+reach of the ball) and every 1 ms otherwise.
 - `shot_constant.gif`: every frame covers the same simulated time (5 ms), so the ball moves on
   screen as it really does.
-- `shot_variable.gif`: 1 ms per frame while a coil is active, 10–20 ms while coasting. This is
+- `shot_variable.gif`: 1 ms per frame while busy, 10–20 ms otherwise. This is
   slow motion around the pulses, so the ball seems to crawl near a coil and race between coils;
   that is the frame timing, not the physics. Each frame shows the simulated time it covers.
 
 `--frames` also writes every frame of both as PNGs.
+
+Rendering the animations used to be ~95 % of a run (~170 ms per frame against ~1 s for the
+whole simulation). The static picture is now drawn once and each frame only redraws the ball,
+coil colours, state text and cursors (blitting). Frames are rendered and colour-quantised in
+parallel processes: ~13 ms per frame on 16 cores. Output matches the old renderer to within
+GIF quantisation noise (≤ 0.01 % of pixels).
 
 How the pieces described above are implemented today:
 - The ball moving the coil in the FEMM model is done the other way round: the coil (with its
@@ -318,6 +326,27 @@ What they show (sensible, not optimised):
   after the ball is in the strong-force region. This is the obvious target for tuning.
 - With the fixed −3 mm switch-off, the current reaches zero 1–4 mm *past* the coil centre at
   the higher speeds (suck-back begins). A speed-dependent switch-off advance is needed.
+
+**Long windows** (`*_long` configs). Each coil switches on just after the ball passes the
+previous coil and stays on until 3 mm before its own centre, so a coil is on ~96–99 % of the
+time (vs 4–24 % above). Position mode:
+
+| Config | Exit speed | vs short window | Source energy | Efficiency |
+|---|---|---|---|---|
+| `toy2_long` | 6.3 m/s | +6 % | 297 J (vs 8.7 J) | 0.03 % |
+| `ring4_long` | 8.9 m/s | +11 % | 230 J (vs 11.5 J) | 0.09 % |
+| `ring8_long` | 12.6 m/s | +19 % | 74 J (vs 14.6 J) | 0.54 % |
+
+- The ball meets a coil that is already at full current instead of one still ramping up, so
+  each pulse pushes a bit harder. The coil does nothing useful while the ball is out of its
+  reach (±55 mm), though. That time is pure I²R heat, 20–30× the energy for 6–19 % more speed.
+  The denser the coils, the smaller the useless part, hence ring8 gains the most.
+- **A pre-coded schedule is unstable here.** Replaying the switching times of a position run
+  makes the timing error grow ~4× per pulse (0.1 mm → 144 mm by the 10th off). With the coil
+  already at full current, only the switch-off moment matters. A ball that arrives late meets
+  an early switch-off, gets less push, arrives later still. These configs therefore run in
+  position mode (sensors). The short-window configs stay stable on their schedules (5.95 vs
+  5.97 m/s).
 
 ## Milestones
 
