@@ -13,7 +13,8 @@ circuits, drive electronics, battery and ball mechanics.
 
 ## Current results
 
-Each config runs 5 laps from rest with a 5 g steel ball (1.7 g in `ring16_cover`) and a 22 V bus
+Each config runs 5 laps from rest with a 5 g steel ball (1.7 g in `ring16_*`, a 12 g rod in
+`ring8_core_rod*`) and a 22 V bus
 (option C drive: energy recovered at turn-off).
 
 | Config | Coils | Ring radius | Exit speed | Time | Efficiency (ball KE / battery) |
@@ -26,11 +27,21 @@ Each config runs 5 laps from rest with a 5 g steel ball (1.7 g in `ring16_cover`
 | `ring8_long` | 8 | 125 mm | 12.3 m/s | 0.57 s | 0.47 % |
 | `ring8_realistic` | 8 | 125 mm | 8.5 m/s | 0.83 s | 1.30 % |
 | `ring16_cover` | 16 | 125 mm | 18.6 m/s | 0.41 s | 0.54 % |
+| `ring8_core` | 8 | 125 mm | 11.8 m/s | 0.50 s | 3.53 % |
+| `ring16_cover_core` | 16 | 125 mm | 20.4 m/s | 0.39 s | 0.75 % |
+| `ring16_cover_ferrite` | 16 | 125 mm | 20.3 m/s | 0.39 s | 0.74 % |
+| `ring8_core_rod` (Ø10×20 rod, sliding μ 0.1) | 8 | 125 mm | 8.6 m/s | 0.50 s | 2.18 % |
+| `ring8_core_rod_lowfric` (same, μ 0.01) | 8 | 125 mm | 16.3 m/s | 0.35 s | 13.42 % |
 
-- **The coils so far are far too weak** for the 55–85 m/s target: the ball receives 0.05–0.7 W
-  of mechanical power, against the ~50–100 W the design estimates assume. Almost all input
-  energy becomes copper heat.
-- **Covering the ring with coils helps most** (`ring16_cover`).
+- **The air-core coils tested so far are far too weak** for the 55–85 m/s target: the ball
+  receives 0.05–0.7 W of mechanical power, against the ~50–100 W the design estimates assume.
+  Almost all input energy becomes copper heat.
+- **An outer core (iron, or ferrite, which works as well here) doubles the force at the same
+  current**, but the ball's small size limits the gain (`*_core` configs).
+- **Covering the ring with coils helps** (`ring16_cover`).
+- **A rod-shaped projectile fills the coil**: 5–10× the ball's efficiency, but only if it can
+  roll or slide almost without friction. Sliding on plastic (μ ≈ 0.1) loses more than the shape
+  gains. Next to model: a chain of balls.
 - **Timing on the real device needs sensors.** A fixed time schedule reproduces a simulated run
   exactly, but it falls apart when anything changes slightly.
 
@@ -142,8 +153,8 @@ measured from the lock along the direction of travel. Each section, with its key
 |---|---|
 | `coil_types` | `r_in_mm`, `r_out_mm`, `length_mm`; `wire` (`d_cu_mm`, `d_ins_mm`, `material`: `copper` / `aluminium` / own properties); optional `outer_core` |
 | `coils` | one per coil: `type`, `angle_deg` (centre), `on_x_mm` / `off_x_mm` (position window relative to the coil centre, negative = before it) |
-| `projectile` | `radius_mm`, `material` (FEMM library name), optional `mass_g`, `rolling` |
-| `tube` | `inner_radius_mm`, `outer_radius_mm`, `coil_clearance_mm`, `c_rr` (rolling resistance), `drag_cd` |
+| `projectile` | `radius_mm`, `material` (FEMM library name); a rounded rod via `length_mm` and `corner_radius_mm` (defaults give a sphere; corner = radius gives a capsule, 0 a cylinder); optional `mass_g`. A sphere rolls, a rod slides (`tube.mu_slide`) and must fit the curved bore |
+| `tube` | `inner_radius_mm`, `outer_radius_mm`, `coil_clearance_mm`, `c_rr` (rolling resistance), `mu_slide` (sliding friction for rods), `drag_cd` |
 | `ring` | `radius_m`, `exit_after_laps` |
 | `electronics` | `topology` (`A` / `B` / `C`, see [electronics.md](docs/electronics.md)), source `v_oc` / `r_int` / `i_max` / `i_sink_max` / `capacity_ah` / `v_oc_empty`, `c_bus`, `bus_clamp` (TVS or brake chopper), `r_on`, `v_diode` / `r_diode`, `switch_delay_s`, PWM `i_limit` / `i_band`, `ratings` |
 | `start` | `angle_deg`, `v`, `coil_temp_c` |

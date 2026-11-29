@@ -9,6 +9,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+import numpy as np
+
 
 class RingGeometry:
     def __init__(self, radius_m: float):
@@ -69,3 +71,40 @@ def ball_offset(ring_radius: float, tube_inner_radius: float, ball_radius: float
     a = ring_radius - fit.axis_offset
     h = coil_length / 2
     return max(abs(rb_path - a), abs(math.sqrt(rb_path ** 2 - h * h) - a))
+
+
+@dataclass(frozen=True)
+class ProjectileFit:
+    margin: float           # m: how far the tightest point stays inside the bore (< 0: no fit)
+    max_length: float       # m: longest rod of this radius and corner radius that fits
+
+
+def _rod_margin(R, ri, rp, L, c, nz=241, nphi=48):
+    """Clearance of a straight rounded rod in the curved bore, its axis a chord of the ring.
+
+    The rod is pressed against the bore's inner side at its middle (its axis at R − r_i + r_p
+    from the ring centre); from there its ends swing outward with the curve. Every surface point
+    must stay within r_i of the tube centreline circle.
+    """
+    a = R - ri + rp
+    z = np.linspace(-L / 2, L / 2, nz)
+    e = np.maximum(np.abs(z) - (L / 2 - c), 0.0)                 # depth into a rounded end
+    w = (rp - c) + np.sqrt(np.maximum(c * c - e * e, 0.0))       # profile radius at z
+    phi = np.linspace(0, 2 * np.pi, nphi, endpoint=False)
+    x = a + w[:, None] * np.cos(phi)[None, :]
+    h = w[:, None] * np.sin(phi)[None, :]
+    d = np.sqrt((np.hypot(x, z[:, None]) - R) ** 2 + h ** 2)
+    return ri - float(d.max())
+
+
+def projectile_fit(R: float, ri: float, rp: float, L: float, c: float) -> ProjectileFit:
+    margin = _rod_margin(R, ri, rp, L, c)
+    lo, hi = 2 * c, 2 * c
+    if _rod_margin(R, ri, rp, lo, c) < 0:
+        return ProjectileFit(margin, 0.0)
+    while _rod_margin(R, ri, rp, hi, c) >= 0 and hi < R:
+        hi = 2 * hi + 1e-3
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if _rod_margin(R, ri, rp, mid, c) >= 0 else (lo, mid)
+    return ProjectileFit(margin, lo)

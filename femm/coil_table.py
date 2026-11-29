@@ -6,8 +6,10 @@
 # (coilsim/femm_tables.py):
 #   coil:  r_in, r_out, length, turns, wire_d          (wire_d = bare copper diameter)
 #   core:  null, or {material, r_in, r_out, length, cap}  outer core: shell + optional end caps
-#   ball:  radius, material                             (material from FEMM's library)
-#   x:     ball positions relative to the coil centre (axial, +x = travel direction)
+#   ball:  radius, length, corner, material             projectile: a rounded rod (sphere when
+#                                                       length = 2·radius = 2·corner); material
+#                                                       from FEMM's library
+#   x:     projectile positions relative to the coil centre (axial, +x = travel direction)
 #   i:     coil currents
 #   out:   CSV path; rows x_mm, i_A, force_N, flux_Wb
 #
@@ -71,13 +73,33 @@ if core:
     mi_clearselected()
     block((core["r_in"] + core["r_out"]) / 2, 0, core["material"], 0, group=COIL_GROUP)
 
-# ball: half-disc on the axis, centred at z = 0
+# projectile: half of a rounded rod on the axis, centred at z = 0 (radius rb, half-length hl,
+# corner radius c); a sphere when hl = c = rb
 rb = ball["radius"]
-mi_addnode(0, -rb)
-mi_addnode(0, rb)
-mi_addarc(0, -rb, 0, rb, 180, 2)
-mi_addsegment(0, -rb, 0, rb)
-block(rb / 2, 0, ball["material"], rb / 10, group=BALL_GROUP)
+hl = ball.get("length", 2 * rb) / 2
+c = ball.get("corner", rb)
+EPS = 1e-9
+pts = [(0, -hl), (rb - c, -hl), (rb, -hl + c), (rb, hl - c), (rb - c, hl), (0, hl)]
+for p in pts:
+    mi_addnode(*p)
+
+
+def edge(p, q, arc):
+    if abs(p[0] - q[0]) + abs(p[1] - q[1]) < EPS:
+        return                                   # zero-length piece (sphere / sharp corner)
+    if arc:
+        mi_addarc(p[0], p[1], q[0], q[1], 90, 2)  # counter-clockwise quarter circle
+    else:
+        mi_addsegment(p[0], p[1], q[0], q[1])
+
+
+edge(pts[0], pts[1], False)
+edge(pts[1], pts[2], c > EPS)
+edge(pts[2], pts[3], False)
+edge(pts[3], pts[4], c > EPS)
+edge(pts[4], pts[5], False)
+mi_addsegment(0, -hl, 0, hl)                     # along the axis
+block(rb / 2, 0, ball["material"], min(rb, hl) / 10, group=BALL_GROUP)
 
 mi_makeABC(7, R_dom, 0, 0, 0)
 block(r_max + 2, R_dom / 2, "Air", 0)

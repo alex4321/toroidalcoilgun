@@ -351,6 +351,13 @@ back plus a brake chopper at 26 V, a 5 A PWM limit, a 1 µs switch delay, V_f(I)
   ~0.4 V, and the next coil draws it back out. The bus sits at 22.4 V between pulses.
 - No rating exceeded: coil 5.1 A, MOSFET 23.1 V, coil temperature +0.1 °C.
 
+**Projectile shapes.** The projectile is a rounded rod: radius, length, corner radius; a
+sphere by default. FEMM draws that profile (quarter-circle corners, skipped when zero-length).
+The sweep range grows by the rod's half-length, and sphere jobs keep their old cache keys. A
+sphere rolls (`tube.c_rr`, +2/5 m spin inertia), a rod slides (`tube.mu_slide`, no spin). The
+config check samples the rod's whole surface to make sure it fits the curved bore, and
+reports the longest that would. Results: [design.md](design.md), "Simulation Results".
+
 `ring16_cover`: 16 coils over 8/9 of a 125 mm ring, tube 10 mm OD, 7.5 mm ball, 1.0 mm wire,
 20 A PWM, 10 mF bus. Results and what they mean are in [design.md](design.md) ("Simulation
 Results"). Simulator notes:

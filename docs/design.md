@@ -272,7 +272,8 @@ settings: 22 V, option C, 5 g steel ball from rest, 5 laps, coils on only while 
 | `ring8` | R = 125 mm | 8 | 10.5 m/s | 0.6 s | 1.7 % |
 
 What this says about the design:
-- **The coil is far too weak for the target.** The ball receives only ~0.05–0.5 W of mechanical
+- **The air-core coils tested so far are far too weak for the target.** The ball receives only
+  ~0.05–0.5 W of mechanical
   power, against the 50–100 W assumed in "Spin-up" above. Hence 6–12 m/s instead of 55–85 m/s.
   Peak force is ~1.4 N at the ~7.5 A these runs reach, and only within about ±10 mm of each
   coil's entry. The next design
@@ -301,6 +302,58 @@ What this says about the design:
     the centre: suck-back again.
   - Neighbours carry current together for 1 % of the time (coupling not modelled). The ball
     runs up to 1.2 mm off the coil axis, so the axisymmetric FEMM model is rougher here.
+- **What sets the push: work per pass, W = ½·I²·ΔL.** At constant current, one coil can give
+  the projectile at most ½·I² times ΔL, the rise of the coil's inductance as the projectile
+  moves in. ΔL is how much the projectile changes the coil, and peak force alone does not
+  predict it. The ball changes the coil little:
+  - ΔL/L = 22 % in `ring8` (ball radius 0.7 of the coil bore);
+  - only 6.6 % in `ring16_cover` (0.6 of the bore, and a long 42 mm coil).
+  To push harder: more current (W ∝ I²), and a projectile that fills more of the coil.
+- **Outer cores** (`ring8_core`, `ring16_cover_core`, `ring16_cover_ferrite`): shell plus 2 mm
+  end caps down to the coil bore.
+
+  | | Peak force, same current | ΔL/L | Exit speed | Efficiency |
+  |---|---|---|---|---|
+  | `ring8` → `ring8_core` (iron) | ×2.6 | 22 → 27 % | 10.5 → 11.8 m/s | 1.7 → 3.5 % |
+  | `ring16_cover` → `_core` (iron) | ×2.0 | 6.6 → 7.9 % | 18.6 → 20.4 m/s | 0.54 → 0.75 % |
+  | `ring16_cover` → `_ferrite` | ×2.0 | 6.6 → 7.7 % | 18.6 → 20.3 m/s | 0.54 → 0.74 % |
+
+  - The core roughly doubles the force, but speed gains only 10–12 % at the original timing.
+    In `ring16_cover` the ball's share of the inductance hardly grows, so work per pass rises
+    only 32 %. In `ring8` the work per pass doubles, but the core's higher inductance (L/R
+    1.8 ms vs 1.1 ms) leaves the current short of full when the ball arrives.
+  - Switching on earlier fixes that: at −45 / −60 mm `ring8_core` reaches 14.5 / 15.3 m/s, vs
+    12.0 / 12.2 m/s for the air-core coil (+25 %). The best switch-off point stays at −1 to −3 mm.
+  - **Ferrite ≈ iron here.** It stays below its ~0.35–0.4 T saturation at 20 A in a 2 mm shell,
+    and it does not conduct, so it has none of the eddy-current penalty a solid iron core
+    would have (not modelled). That makes ferrite the practical choice.
+  - Costs: higher inductance means slower turn-off (0.66 → 0.89 ms in `ring8`), so the current
+    dies up to 6.8 mm past the coil centre. End caps need room between neighbouring coils.
+- **Projectile shape: a rod fills the coil, but it slides.** On the `ring8_core` coils (switch-on
+  at −45 mm, best switch-off per shape), steel rods of Ø10 mm instead of the Ø10.7 mm ball:
+
+  | Shape | Mass | Work per pass at 7 A | μ = 0.1 (sliding, plastic) | μ = 0.01 | μ = 0.003 |
+  |---|---|---|---|---|---|
+  | ball Ø10.7 (rolls, c_rr 0.003) | 5.0 g | 26 mJ | — | — | 14.5 m/s, 2.6 % |
+  | capsule Ø10×20 | 10.3 g | 106 mJ | 8.6 m/s, 1.7 % | 16.1 m/s, 10.5 % | 17.8 m/s, 13.4 % |
+  | capsule Ø10×30 | 16.4 g | 241 mJ | 8.4 m/s, 2.9 % | 15.6 m/s, 17.5 % | 17.2 m/s, 22.4 % |
+  | cylinder Ø10×20 (1 mm corners) | 12.2 g | 156 mJ | 8.7 m/s, 2.2 % | 16.3 m/s, 13.4 % | 17.9 m/s, 17.1 % |
+  | cylinder Ø10×30 (1 mm corners) | 18.4 g | 285 mJ | 8.3 m/s, 3.3 % | 15.4 m/s, 19.6 % | 16.9 m/s, 25.0 % |
+
+  - Magnetically a rod is far better. It fills the coil (the longest raises the coil's
+    inductance 3.3× when centred, the ball 1.3×), so work per pass is 4–11× the ball's.
+    Efficiency is 5–10× and exit energy ~5×: the Ø10×30 cylinder leaves with 2.6 J against the
+    ball's 0.53 J. Exit speed rises less (+15–23 %) because the rod is 2–4× heavier.
+  - **Sliding friction wipes that out.** At μ = 0.1 every rod ends near 8.5 m/s, below the
+    ball. The wall load m·v²/R grows with speed, and a rod also has more mass.
+  - So the shape only pays off with rolling-like support on the wall: small wheels or captive
+    balls on the rod, or **a chain of balls** (a "coil-shotgun": each ball still rolls, and
+    together they fill the coil). That is the next projectile to model.
+  - A straight rod must fit the curved bore: in the 11.1 mm bore on R = 125 mm, a Ø10 mm
+    capsule can be up to 43 mm long, a Ø10 mm cylinder with 1 mm corners 36 mm, a Ø9 mm
+    capsule 55 mm.
+  - Rods want an earlier switch-off (−6 mm instead of −3 mm): a long rod's force profile is wider.
+  - Reproducible: `ring8_core_rod` (μ 0.1) and `ring8_core_rod_lowfric` (μ 0.01).
 - **Timing must come from sensors on the real device.** A pre-coded time schedule reproduces
   a run exactly, but it is brittle. With long windows a timing error grows ~4× per pulse, and a
   0.1 V lower battery took one run from 6.3 to 1.7 m/s. See [electronics.md](electronics.md),

@@ -74,6 +74,7 @@ class Simulator:
         self.m = p.mass_kg
         self.m_eff = effective_mass(self.m, p.rolling)
         self.rb = p.radius_mm / 1000
+        self.mu_wall = cfg.tube.c_rr if p.rolling else cfg.tube.mu_slide
         self.iv_bus = 2 + n
         self.iq = self.iv_bus + 1
         self.iT = self.iq + 1
@@ -135,7 +136,7 @@ class Simulator:
         i_src = source_current(el, v_bus, v_oc)
         i_cl = clamp_current(el, v_bus, brake_on)
         normal = normal_force(self.m, v, cfg.ring.radius_m, cfg.ring.gravity)
-        f_fr = friction_force(cfg.tube.c_rr, normal, v)
+        f_fr = friction_force(self.mu_wall, normal, v)
         f_dr = drag_force(cfg.tube.air_density, cfg.tube.drag_cd, self.rb, v)
         dy[0] = v
         dy[1] = (f_mag - f_fr - f_dr) / self.m_eff

@@ -16,9 +16,9 @@ def normal_force(m: float, v: float, radius: float, g: float) -> float:
     return m * math.hypot(v * v / radius, g)
 
 
-def friction_force(c_rr: float, normal: float, v: float) -> float:
-    """Rolling resistance, opposing motion."""
-    return c_rr * normal * math.tanh(v / V_EPS)
+def friction_force(mu: float, normal: float, v: float) -> float:
+    """Wall friction μ·N opposing motion: rolling resistance for a ball, sliding friction for a rod."""
+    return mu * normal * math.tanh(v / V_EPS)
 
 
 def drag_force(rho: float, cd: float, radius: float, v: float) -> float:

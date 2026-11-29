@@ -15,7 +15,7 @@ def test_toy_config_loads(toy_dict):
 
 
 @pytest.mark.parametrize("path, value, msg", [
-    (("tube", "inner_radius_mm"), 5.0, "inner radius must be larger than the ball"),
+    (("tube", "inner_radius_mm"), 5.0, "larger than the projectile radius"),
     (("tube", "outer_radius_mm"), 5.55, "wall thickness"),
     (("electronics", "topology"), "D", "topology"),
     (("coils", 0, "off_x_mm"), -30, "on_x_mm"),
@@ -90,4 +90,16 @@ def test_resistance_rises_with_temperature(toy_dict):
 def test_invalid_electronics_rejected(toy_dict, change, msg):
     toy_dict["electronics"].update(change)
     with pytest.raises(ValueError, match=msg):
+        config.load(toy_dict)
+
+
+def test_end_caps_lengthen_the_bore_for_the_fit_check(toy_dict):
+    """Caps reach down to the coil bore, so the curved tube must clear the core's length."""
+    toy_dict["ring"]["radius_m"] = 0.125
+    toy_dict["coil_types"][0]["r_in_mm"] = 7.5           # enough for a 20 mm bore here
+    core = {"material": "Pure iron, annealed", "r_in_mm": 15.0, "r_out_mm": 17.0, "length_mm": 60.0}
+    toy_dict["coil_types"][0]["outer_core"] = core | {"cap_mm": 0.0}
+    config.load(toy_dict)                                # plain shell: far from the tube
+    toy_dict["coil_types"][0]["outer_core"] = core | {"cap_mm": 2.0}
+    with pytest.raises(ValueError, match="60.0 mm bore"):
         config.load(toy_dict)

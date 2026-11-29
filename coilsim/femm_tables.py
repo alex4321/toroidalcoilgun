@@ -34,7 +34,8 @@ def table_job(cfg: Config, ct: CoilType) -> dict:
             "length": oc.length_mm, "cap": oc.cap_mm} if oc else None
     half = max(ct.length_mm, ct.outer_core.length_mm if ct.outer_core else 0) / 2
     r_out = ct.outer_core.r_out_mm if ct.outer_core else ct.r_out_mm
-    x_max = spec.x_max_mm or half + 3 * r_out
+    p = cfg.projectile
+    x_max = spec.x_max_mm or half + 3 * r_out + (p.length_mm / 2 - p.radius_mm)
     n_x = math.ceil(x_max / spec.x_step_mm - 1e-9)    # whole steps, so the grid stays uniform
     x_max = n_x * spec.x_step_mm
     i_max = spec.i_max or 1.25 * cfg.electronics.v_oc / w.resistance
@@ -42,7 +43,9 @@ def table_job(cfg: Config, ct: CoilType) -> dict:
         "coil": {"r_in": ct.r_in_mm, "r_out": ct.r_out_mm, "length": ct.length_mm,
                  "turns": w.turns, "wire_d": ct.wire.d_cu_mm},
         "core": core,
-        "ball": {"radius": cfg.projectile.radius_mm, "material": cfg.projectile.material},
+        "ball": {"radius": p.radius_mm, "material": p.material} if p.is_sphere else
+                {"radius": p.radius_mm, "length": p.length_mm, "corner": p.corner_radius_mm,
+                 "material": p.material},          # spheres keep their old cache keys
         "x": [round(-x_max + k * spec.x_step_mm, 6) for k in range(n_x)] + [0.0],
         "i": [round(i_max * k / spec.n_currents, 6) for k in range(spec.n_currents + 1)],
     }

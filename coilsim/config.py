@@ -10,7 +10,7 @@ import math
 from dataclasses import dataclass, field, asdict
 from typing import Optional
 
-from .ring import RingGeometry
+from .ring import RingGeometry, projectile_fit
 
 STEEL_DENSITY = 7850.0  # kg/m³
 
@@ -88,16 +88,44 @@ class Controller:
 
 @dataclass
 class Projectile:
+    """A rounded rod along the tube: cylinder of radius r and length L whose ends are rounded
+    with corner radius c. Defaults give a sphere (L = 2r, c = r); c = r with L > 2r is a capsule,
+    c = 0 a plain cylinder."""
     radius_mm: float
     material: str = "1018 Steel (hot rolled)"
-    mass_g: Optional[float] = None  # default: solid steel sphere
-    rolling: bool = True            # rolling ball: +2/5 m of rotational inertia
+    length_mm: Optional[float] = None         # default 2·radius
+    corner_radius_mm: Optional[float] = None  # default radius
+    mass_g: Optional[float] = None            # default: solid steel of this shape
+    rolling: Optional[bool] = None            # default: a sphere rolls (+2/5 m of spin inertia),
+                                              # anything else slides (tube.mu_slide)
+
+    def __post_init__(self):
+        if self.length_mm is None:
+            self.length_mm = 2 * self.radius_mm
+        if self.corner_radius_mm is None:
+            self.corner_radius_mm = self.radius_mm
+        if self.rolling is None:
+            self.rolling = self.is_sphere
+
+    @property
+    def is_sphere(self) -> bool:
+        r = self.radius_mm
+        return math.isclose(self.length_mm, 2 * r) and math.isclose(self.corner_radius_mm, r)
+
+    @property
+    def volume_m3(self) -> float:
+        """Cylinder minus the material the rounded ends cut away: each end is ∫ π·ρ(z)² dz with
+        ρ = (r − c) + √(c² − z²) over the corner height c."""
+        r, L, c = self.radius_mm / 1000, self.length_mm / 1000, self.corner_radius_mm / 1000
+        a = r - c
+        end = math.pi * (a * a * c + math.pi * a * c * c / 2 + 2 * c ** 3 / 3)
+        return math.pi * r * r * (L - 2 * c) + 2 * end
 
     @property
     def mass_kg(self) -> float:
         if self.mass_g is not None:
             return self.mass_g / 1000
-        return STEEL_DENSITY * 4 / 3 * math.pi * (self.radius_mm / 1000) ** 3
+        return STEEL_DENSITY * self.volume_m3
 
 
 @dataclass
@@ -106,6 +134,7 @@ class Tube:
     outer_radius_mm: float          # inner + wall thickness
     coil_clearance_mm: float = 0.2  # min. gap between the tube and a coil's winding (former, play)
     c_rr: float = 0.003             # rolling-resistance coefficient (design.md: 0.002–0.005)
+    mu_slide: float = 0.1           # sliding friction, for projectiles that cannot roll
     drag_cd: float = 0.5            # air drag coefficient of the ball (open-air model)
     air_density: float = 1.2
 
@@ -208,7 +237,11 @@ class Config:
     def validate(self) -> None:
         p, t = self.projectile, self.tube
         if t.inner_radius_mm <= p.radius_mm:
-            raise ValueError("tube inner radius must be larger than the ball")
+            raise ValueError("tube inner radius must be larger than the projectile radius")
+        if not 0 <= p.corner_radius_mm <= p.radius_mm or p.length_mm < 2 * p.corner_radius_mm:
+            raise ValueError("projectile: need 0 ≤ corner_radius ≤ radius and length ≥ 2·corner_radius")
+        if p.rolling and not p.is_sphere:
+            raise ValueError("projectile: only a sphere can roll; a rod slides (tube.mu_slide)")
         if t.outer_radius_mm <= t.inner_radius_mm:
             raise ValueError("tube outer radius must exceed its inner radius (wall thickness > 0)")
         el = self.electronics
@@ -233,13 +266,24 @@ class Config:
             if bc.type == "brake" and (bc.v_off is None or not el.v_oc < bc.v_off < bc.v_on):
                 raise ValueError("electronics.bus_clamp: brake needs v_oc < v_off < v_on")
         ring = RingGeometry(self.ring.radius_m)
+        if not p.is_sphere:
+            pf = projectile_fit(self.ring.radius_m, t.inner_radius_mm / 1000, p.radius_mm / 1000,
+                                p.length_mm / 1000, p.corner_radius_mm / 1000)
+            if pf.margin < 0:
+                raise ValueError(
+                    f"projectile: a straight {p.length_mm} mm rod of radius {p.radius_mm} mm does not "
+                    f"fit the curved bore (inner radius {t.inner_radius_mm} mm on a "
+                    f"{self.ring.radius_m * 1000:g} mm ring); at most {pf.max_length * 1000:.1f} mm")
         for ct in self.coil_types.values():
-            fit = ring.coil_fit(t.outer_radius_mm / 1000, ct.length_mm / 1000)
+            # end caps reach down to the coil bore, so with caps the bore is as long as the core
+            oc = ct.outer_core
+            bore_len = max(ct.length_mm, oc.length_mm) if oc and oc.cap_mm > 0 else ct.length_mm
+            fit = ring.coil_fit(t.outer_radius_mm / 1000, bore_len / 1000)
             need = fit.min_bore_radius * 1000 + t.coil_clearance_mm
             if ct.r_in_mm < need:
                 raise ValueError(
                     f"coil type {ct.name}: r_in_mm={ct.r_in_mm} is too small for the curved tube — "
-                    f"a straight {ct.length_mm} mm coil over a tube of outer radius "
+                    f"a straight {bore_len} mm bore over a tube of outer radius "
                     f"{t.outer_radius_mm} mm on a {self.ring.radius_m * 1000:g} mm ring needs "
                     f"{fit.min_bore_radius * 1000:.3f} mm + {t.coil_clearance_mm} mm clearance "
                     f"= {need:.3f} mm")

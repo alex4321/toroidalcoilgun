@@ -52,14 +52,21 @@ def simulate(cfg, out_dir: str | None = None, *, visualize: bool = True,
                 f"peak force at {tab.i_top:.2f} A: "
                 f"{max(abs(tab.eval(x, tab.i_top)[0]) for x in tab.x):.3f} N, "
                 f"reach ±{tab.x_reach * 1000:.0f} mm")
-        L = ct.length_mm / 1000
+        oc = ct.outer_core
+        L = (max(ct.length_mm, oc.length_mm) if oc and oc.cap_mm > 0 else ct.length_mm) / 1000
         fit = coil_fit(cfg.ring.radius_m, cfg.tube.outer_radius_mm / 1000, L)
-        off = ball_offset(cfg.ring.radius_m, cfg.tube.inner_radius_mm / 1000,
-                          cfg.projectile.radius_mm / 1000, L, fit)
+        p = cfg.projectile
         line += (f"; fit over the curved tube: bore r_in={ct.r_in_mm} mm ≥ "
                  f"{fit.min_bore_radius * 1000:.3f} mm needed, coil axis "
-                 f"{fit.axis_offset * 1000:.2f} mm inside the tube centreline, ball up to "
-                 f"{off * 1000:.2f} mm off the coil axis (FEMM assumes 0)")
+                 f"{fit.axis_offset * 1000:.2f} mm inside the tube centreline")
+        if p.is_sphere:
+            off = ball_offset(cfg.ring.radius_m, cfg.tube.inner_radius_mm / 1000,
+                              p.radius_mm / 1000, L, fit)
+            line += f", ball up to {off * 1000:.2f} mm off the coil axis (FEMM assumes 0)"
+        else:
+            line += (f"; projectile: rod Ø{2 * p.radius_mm:g} × {p.length_mm:g} mm, corner "
+                     f"{p.corner_radius_mm:g} mm, {p.mass_kg * 1000:.2f} g, sliding (μ "
+                     f"{cfg.tube.mu_slide:g})")
         setup.append(line)
         say(line)
 
