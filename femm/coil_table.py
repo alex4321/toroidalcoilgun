@@ -9,8 +9,9 @@
 #   ball:  radius, length, corner, material             projectile: a rounded rod (sphere when
 #                                                       length = 2·radius = 2·corner); material
 #                                                       from FEMM's library
-#          count, gap                                   optional: a chain of `count` such balls
-#                                                       in a row, `gap` mm apart
+#          count, gap, spacer                           optional: a chain of `count` such balls
+#                                                       in a row, `gap` mm apart, with a smaller
+#                                                       ball of radius `spacer` between each pair
 #   x:     projectile positions relative to the coil centre (axial, +x = travel direction)
 #   i:     coil currents
 #   out:   CSV path; rows x_mm, i_A, force_N, flux_Wb (+ f1_N … fn_N per ball of a chain,
@@ -82,9 +83,17 @@ if core:
 rb = ball["radius"]
 hl = ball.get("length", 2 * rb) / 2
 c = ball.get("corner", rb)
-n_balls = ball.get("count", 1)
-pitch = 2 * hl + ball.get("gap", 0.0)
+n_main = ball.get("count", 1)
+gap = ball.get("gap", 0.0)
+r_sp = ball.get("spacer")
 EPS = 1e-9
+# chain elements front to back: (radius, half-length, corner); spacers are spheres
+elements = []
+for k in range(n_main):
+    if k and r_sp:
+        elements.append((r_sp, r_sp, r_sp))
+    elements.append((rb, hl, c))
+n_balls = len(elements)
 
 
 def edge(p, q, arc):
@@ -96,7 +105,7 @@ def edge(p, q, arc):
         mi_addsegment(p[0], p[1], q[0], q[1])
 
 
-def rod(zc, group):
+def rod(zc, group, rb, hl, c):
     pts = [(0, zc - hl), (rb - c, zc - hl), (rb, zc - hl + c), (rb, zc + hl - c),
            (rb - c, zc + hl), (0, zc + hl)]
     for p in pts:
@@ -110,8 +119,11 @@ def rod(zc, group):
     block(rb / 2, zc, ball["material"], min(rb, hl) / 10, group=group)
 
 
-for k in range(n_balls):
-    rod(((n_balls - 1) / 2 - k) * pitch, BALL_GROUP + k)
+total = sum(2 * e[1] for e in elements) + (n_balls - 1) * gap
+z = total / 2                                    # front end of the chain
+for k, (r_e, h_e, c_e) in enumerate(elements):
+    rod(z - h_e, BALL_GROUP + k, r_e, h_e, c_e)
+    z -= 2 * h_e + gap
 
 mi_makeABC(7, R_dom, 0, 0, 0)
 block(r_max + 2, R_dom / 2, "Air", 0)

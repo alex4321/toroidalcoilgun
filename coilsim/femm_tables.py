@@ -46,7 +46,8 @@ def table_job(cfg: Config, ct: CoilType) -> dict:
         "ball": ({"radius": p.radius_mm, "material": p.material} if p.is_sphere else
                  {"radius": p.radius_mm, "length": p.length_mm, "corner": p.corner_radius_mm,
                   "material": p.material})          # a single sphere keeps its old cache key
-                | ({"count": p.count, "gap": p.gap_mm} if p.count > 1 else {}),
+                | ({"count": p.count, "gap": p.gap_mm} if p.count > 1 else {})
+                | ({"spacer": p.spacer_radius_mm} if p.count > 1 and p.spacer_radius_mm else {}),
         "x": [round(-x_max + k * spec.x_step_mm, 6) for k in range(n_x)] + [0.0],
         "i": [round(i_max * k / spec.n_currents, 6) for k in range(spec.n_currents + 1)],
     }
@@ -89,7 +90,10 @@ def run_femm(job: dict, out_dir: str, log=print) -> str:
     n = sum(1 for c in job["i"] if c) * len(job["x"])
     log(f"FEMM: building table ({n} solves) in {out_dir}")
     t0 = time.time()
-    proc = subprocess.run([FEMM_RUNNER, FEMM_SCRIPT, job_path], capture_output=True, text=True)
+    # each FEMM instance opens an IPC port: a per-process one lets tables build in parallel
+    port = str(49000 + os.getpid() % 10000)
+    proc = subprocess.run([FEMM_RUNNER, "-p", port, FEMM_SCRIPT, job_path],
+                          capture_output=True, text=True)
     out = proc.stdout + proc.stderr
     with open(os.path.join(out_dir, "femm.log"), "w") as f:
         f.write(out)

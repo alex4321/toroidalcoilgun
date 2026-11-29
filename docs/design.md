@@ -377,15 +377,32 @@ What this says about the design:
   - **A free chain gets pulled apart at times** despite the squeeze: down to −0.07 … −1.2 N,
     for 20–150 ms per shot. That happens when the front ball is in a coil's strong pull while
     the rest are still outside. So the balls must be held together.
-  - **Practical construction:**
-    - *Not* a string through drilled holes: a rolling ball spins about the axis perpendicular
-      to the ring, so a hole along the direction of travel turns and winds up the string.
-    - Options: spacer balls (smaller balls between the main ones that do not touch the wall;
-      they counter-rotate, so the contacts roll instead of slide); a plastic cage pre-curved
-      to the ring radius, holding the balls in pockets (sets the spacing, prevents
-      separation, but the balls rub on the pockets); or a roller-chain style link (each ball
-      on a pin along its spin axis, link plates above and below; needs smaller balls).
-    - Spacers fix the rubbing but not separation; a cage fixes separation. Probably both.
+  - **Practical construction.** A string through drilled holes does *not* work: a rolling ball
+    spins about the axis perpendicular to the ring, so a hole along the direction of travel
+    turns and winds the string up. Simulated alternatives, 3 main balls:
+
+    | 3-ball chain | Exit speed | Efficiency | Exit energy | Contact / wall loss | Pulled apart |
+    |---|---|---|---|---|---|
+    | single ball (reference) | 14.5 m/s | 2.6 % | 0.53 J | — / 0.06 J | — |
+    | free, steel on steel | 7.4 m/s | 1.2 % | 0.41 J | 1.75 / 0.05 J | 92 ms |
+    | spacer balls Ø6 / Ø8 / Ø10 | 11.5 / 11.3 / 10.8 m/s | 5.6 / 6.4 / 6.9 % | 1.11 / 1.23 / 1.37 J | ~0.05 / ~0.13 J | 127–140 ms |
+    | plastic cage, 0.5 / 1.0 mm web | 9.8 m/s | 3.0–3.1 % | 0.77 J | 0.37–0.55 / 0.25 J | never |
+    | spacers Ø10 + cage 1 g | 10.0 m/s | 5.6 % | 1.22 J | 0.22 / 0.32 J | never |
+    | **spacers Ø10 + light cage 0.3 g** | 10.4 m/s | 6.1 % | 1.27 J | 0.21 / 0.20 J | never |
+
+    - **Spacer balls** (smaller steel balls between the main ones, not touching the wall)
+      counter-rotate, so the push between balls rolls: contact loss drops ~30×. Bigger spacers
+      add iron (more work per pass) and mass. They do nothing against separation.
+    - **A cage** (plastic, pre-curved to the ring radius) stops separation. Alone it is poor:
+      the magnetic squeeze (up to ~18 N) presses the balls into its pocket walls, which rub
+      (μ ≈ 0.15), and the cage's own mass slides on the wall.
+    - **Spacers + a light cage** is the practical combination: the spacers carry the push
+      (rolling), and the cage only catches the occasional pull (up to ~1.6 N). It holds
+      together at ~2.3× the ball's efficiency and ~2.4× its exit energy (`ring8_core_chain3_cage`).
+      The lighter and slipperier the cage, the better.
+    - Not simulated: a roller-chain style link (balls on pins along their spin axis, link
+      plates above and below; needs smaller balls to leave room for the plates).
+    - Chains want an earlier switch-off than a single ball: −10 mm instead of −3 mm.
 - **Timing must come from sensors on the real device.** A pre-coded time schedule reproduces
   a run exactly, but it is brittle. With long windows a timing error grows ~4× per pulse, and a
   0.1 V lower battery took one run from 6.3 to 1.7 m/s. See [electronics.md](electronics.md),

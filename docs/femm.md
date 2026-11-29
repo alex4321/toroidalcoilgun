@@ -366,6 +366,27 @@ back: P_k = P_(k−1) + m_ball·a − F_k + friction_k (+ drag on the front ball
 contacts costs 2·μ_ball·ΣP_k (the surfaces slide at 2·v) and is in the energy ledger. A negative
 P_k means the coils would pull the chain apart there; it is logged, timed and summarised.
 
+**Spacers and cage.** With `spacer_radius_mm`, a smaller sphere sits between each pair of
+main balls: FEMM draws it as one more element, and it rolls (+2/5 spin inertia) but carries no
+wall friction (its load goes to the main balls). Each contact costs friction on its push and
+on its pull:
+
+| Construction | On the push | On the pull |
+|---|---|---|
+| free | 2·μ_ball (balls slide at 2·v) | can't pull: flagged as separation |
+| spacers | c_rr_contact (rolling) | can't pull: flagged |
+| cage | μ_cage (ball on the pocket web, slides at v) | μ_cage |
+| spacers + cage | c_rr_contact | μ_cage |
+
+A cage adds its own mass (no spin), sliding on the wall at `tube.mu_slide`. Separation counts
+only pulls larger than 0.05 N (`CHAIN_TOL`). Smaller ones are friction-level drift: while
+coasting, the main balls carry the wall friction but the spacers do not, so the rear ball lags
+very slightly.
+
+**Parallel FEMM.** Each FEMM instance gets its own IPC port (derived from the process id), so
+independent tables can be built at the same time; five chain tables took ~4 min instead of
+~15.
+
 `ring16_cover`: 16 coils over 8/9 of a 125 mm ring, tube 10 mm OD, 7.5 mm ball, 1.0 mm wire,
 20 A PWM, 10 mF bus. Results and what they mean are in [design.md](design.md) ("Simulation
 Results"). Simulator notes:

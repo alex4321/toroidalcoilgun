@@ -31,6 +31,8 @@ E_NAMES = ("source", "source_r_int", "coil_joule", "switch", "diode_clamp", "bus
            "friction", "drag", "ball_contact", "mech_work")
 I_EPS = 1e-3          # A: below this a coil counts as carrying no current (active-coil check)
 OFF = "off"           # command: open the switches (the coil then decays, or is idle)
+CHAIN_TOL = 0.05      # N: pulls smaller than this are friction-level drift (e.g. a rear ball
+                      # lagging while coasting), not the coils tearing the chain apart
 LAND = 1.001          # step to just past a threshold, so the switch happens right at it
 
 
@@ -72,11 +74,29 @@ class Simulator:
         self.n = n = len(self.coils)
         p = cfg.projectile
         self.m = p.mass_kg
-        self.m_eff = effective_mass(self.m, p.rolling)
+        self.m_cage = self.m - p.balls_mass_kg              # cage: slides, does not spin
+        self.m_eff = effective_mass(p.balls_mass_kg, p.rolling) + self.m_cage
         self.rb = p.radius_mm / 1000
         self.mu_wall = cfg.tube.c_rr if p.rolling else cfg.tube.mu_slide
-        self.n_balls = p.count
-        self.mu_ball = p.mu_ball
+        # chain elements front to back: main balls, spacers in between; their rolling masses,
+        # and the friction coefficient at each contact (applied to the push there)
+        kinds = [k for k, _ in p.elements]
+        self.n_balls = len(kinds)
+        self.caged = p.count > 1 and p.contact == "cage"
+        spin = 1.4 if p.rolling else 1.0
+        n_main = kinds.count("main")
+        self.elem_m = [spin * (p.element_mass_kg if k == "main" else p.spacer_mass_kg)
+                       + (self.m_cage / n_main if k == "main" else 0.0) for k in kinds]
+        self.elem_main = [k == "main" for k in kinds]
+        # friction coefficient on a contact's push and on its pull
+        if p.spacer_radius_mm:
+            mu_push = p.c_rr_contact                    # ball–spacer: rolling
+        elif self.caged:
+            mu_push = p.mu_cage                         # ball on the pocket web: slides at v
+        else:
+            mu_push = 2 * p.mu_ball                     # ball–ball: slides at 2·v
+        mu_pull = p.mu_cage if self.caged else 0.0      # only a cage can pull
+        self.contact_mu = [(mu_push, mu_pull)] * (self.n_balls - 1)
         self.iv_bus = 2 + n
         self.iq = self.iv_bus + 1
         self.iT = self.iq + 1
@@ -144,21 +164,29 @@ class Simulator:
         i_src = source_current(el, v_bus, v_oc)
         i_cl = clamp_current(el, v_bus, brake_on)
         normal = normal_force(self.m, v, cfg.ring.radius_m, cfg.ring.gravity)
-        f_fr = friction_force(self.mu_wall, normal, v)
+        f_fr = friction_force(self.mu_wall, normal * (1 - self.m_cage / self.m), v)
+        if self.m_cage:                                  # the cage slides on the wall
+            f_fr += friction_force(cfg.tube.mu_slide, normal * self.m_cage / self.m, v)
         f_dr = drag_force(cfg.tube.air_density, cfg.tube.drag_cd, self.rb, v)
-        # chain: push at each ball-to-ball contact (front first) for the common acceleration;
-        # neighbouring balls spin the same way, so their surfaces slide past each other at 2·v
+        # chain: push at each contact (front first) for the common acceleration. Wall friction
+        # acts on the main balls (spacers hand their load to them), drag on the front element.
+        # Free balls only push (a pull would separate them); a cage also pulls.
         contacts = []
         f_bb = 0.0
         if nb > 1:
             a0 = (f_mag - f_fr - f_dr) / self.m_eff
-            m_e = self.m_eff / nb
+            n_main = sum(self.elem_main)
             push = 0.0
+            loss = 0.0
             for k2 in range(nb - 1):
-                push += m_e * a0 - f_balls[k2] + f_fr / nb + (f_dr if k2 == 0 else 0.0)
+                push += (self.elem_m[k2] * a0 - f_balls[k2]
+                         + (f_fr / n_main if self.elem_main[k2] else 0.0)
+                         + (f_dr if k2 == 0 else 0.0))
                 contacts.append(push)
-            # sliding speed 2·v: like wall friction, it fades out smoothly at standstill
-            f_bb = friction_force(2 * self.mu_ball, sum(max(p_, 0.0) for p_ in contacts), v)
+                mu_push, mu_pull = self.contact_mu[k2]
+                loss += mu_push * max(push, 0.0) + mu_pull * max(-push, 0.0)
+            # like wall friction, it fades out smoothly at standstill
+            f_bb = friction_force(1.0, loss, v)
         dy[0] = v
         dy[1] = (f_mag - f_fr - f_dr - f_bb) / self.m_eff
         dy[self.iv_bus] = (i_src - i_bus - i_cl) / el.c_bus
@@ -386,12 +414,14 @@ class Simulator:
             if aux["contacts"]:
                 cmin = min(aux["contacts"])
                 chain_min = cmin if chain_min is None else min(chain_min, cmin)
-                if cmin < 0 and not in_tension:
+                if self.caged:
+                    cmin = 0.0                    # the cage takes the pull; just record it
+                if cmin < -CHAIN_TOL and not in_tension:
                     k_open = aux["contacts"].index(cmin) + 1
-                    event("chain", f"balls {k_open} and {k_open + 1} (from the front) would be "
+                    event("chain", f"elements {k_open} and {k_open + 1} (from the front) would be "
                                    f"pulled apart ({cmin:.2f} N): a free chain separates here, "
                                    f"a linked or caged one holds")
-                in_tension = cmin < 0
+                in_tension = cmin < -CHAIN_TOL
             if t >= next_log:
                 record(y, dy, aux, states)
                 next_log = t + (cfg.run.log_dt_active_s if self.busy(y, states) else cfg.run.log_dt_s)
@@ -485,6 +515,7 @@ class Simulator:
             "charge_drawn_c": y[self.iq],
             "v_oc_end": open_circuit_voltage(el, y[self.iq]),
             "chain_min_contact_N": chain_min,           # < 0: the coils pull the chain apart
+                                                        # (caged: the pull the cage carries)
             "chain_tension_time_s": tension_time,
         }
         return res

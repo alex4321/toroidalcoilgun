@@ -32,7 +32,8 @@ Each config runs 5 laps from rest with a 5 g steel ball (1.7 g in `ring16_*`, a 
 | `ring16_cover_ferrite` | 16 | 125 mm | 20.3 m/s | 0.39 s | 0.74 % |
 | `ring8_core_rod` (Ø10×20 rod, sliding μ 0.1) | 8 | 125 mm | 8.6 m/s | 0.50 s | 2.18 % |
 | `ring8_core_rod_lowfric` (same, μ 0.01) | 8 | 125 mm | 16.3 m/s | 0.35 s | 13.42 % |
-| `ring8_core_chain3` (3 balls, rolling contacts) | 8 | 125 mm | 13.9 m/s | 0.45 s | 8.14 % |
+| `ring8_core_chain3` (3 balls, ideal rolling contacts) | 8 | 125 mm | 13.9 m/s | 0.45 s | 8.14 % |
+| `ring8_core_chain3_cage` (3 balls + spacers + light cage) | 8 | 125 mm | 10.4 m/s | 0.64 s | 6.05 % |
 
 - **The air-core coils tested so far are far too weak** for the 55–85 m/s target: the ball
   receives 0.05–0.7 W of mechanical power, against the ~50–100 W the design estimates assume.
@@ -43,9 +44,11 @@ Each config runs 5 laps from rest with a 5 g steel ball (1.7 g in `ring16_*`, a 
 - **A rod-shaped projectile fills the coil**: 5–10× the ball's efficiency, but only if it can
   roll or slide almost without friction. Sliding on plastic (μ ≈ 0.1) loses more than the shape
   gains.
-- **A chain of balls** (`projectile.count`) keeps rolling and reaches ~3× the ball's efficiency.
-  That holds only if the balls don't rub on each other (spacer balls) and are held together
-  (a cage): steel-on-steel rubbing under their magnetic squeeze otherwise eats the gain.
+- **A chain of balls** (`projectile.count`) keeps rolling and fills the coil. Built with spacer
+  balls between the main ones (contacts roll instead of rubbing) and a light cage (catches
+  the occasional pull apart), it reaches ~2.3× the ball's efficiency and ~2.4× its exit energy.
+  A plain chain rubs steel on steel under its own magnetic squeeze and does worse than one
+  ball.
 - **Timing on the real device needs sensors.** A fixed time schedule reproduces a simulated run
   exactly, but it falls apart when anything changes slightly.
 
@@ -157,7 +160,7 @@ measured from the lock along the direction of travel. Each section, with its key
 |---|---|
 | `coil_types` | `r_in_mm`, `r_out_mm`, `length_mm`; `wire` (`d_cu_mm`, `d_ins_mm`, `material`: `copper` / `aluminium` / own properties); optional `outer_core` |
 | `coils` | one per coil: `type`, `angle_deg` (centre), `on_x_mm` / `off_x_mm` (position window relative to the coil centre, negative = before it) |
-| `projectile` | `radius_mm`, `material` (FEMM library name); a rounded rod via `length_mm` and `corner_radius_mm` (defaults give a sphere; corner = radius gives a capsule, 0 a cylinder); optional `mass_g`. A sphere rolls, a rod slides (`tube.mu_slide`) and must fit the curved bore. Spheres can form a chain: `count`, `gap_mm` (magnetic gap), `mu_ball` (friction between balls) |
+| `projectile` | `radius_mm`, `material` (FEMM library name); a rounded rod via `length_mm` and `corner_radius_mm` (defaults give a sphere; corner = radius gives a capsule, 0 a cylinder); optional `mass_g`. A sphere rolls, a rod slides (`tube.mu_slide`) and must fit the curved bore. Spheres can form a chain: `count`, `gap_mm` (magnetic gap), `mu_ball` (friction between touching balls), `spacer_radius_mm` (+ `c_rr_contact`), `contact`: `free` / `cage` (+ `mu_cage`, `cage_mass_g`) |
 | `tube` | `inner_radius_mm`, `outer_radius_mm`, `coil_clearance_mm`, `c_rr` (rolling resistance), `mu_slide` (sliding friction for rods), `drag_cd` |
 | `ring` | `radius_m`, `exit_after_laps` |
 | `electronics` | `topology` (`A` / `B` / `C`, see [electronics.md](docs/electronics.md)), source `v_oc` / `r_int` / `i_max` / `i_sink_max` / `capacity_ah` / `v_oc_empty`, `c_bus`, `bus_clamp` (TVS or brake chopper), `r_on`, `v_diode` / `r_diode`, `switch_delay_s`, PWM `i_limit` / `i_band`, `ratings` |

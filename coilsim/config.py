@@ -92,8 +92,15 @@ class Projectile:
     with corner radius c. Defaults give a sphere (L = 2r, c = r); c = r with L > 2r is a capsule,
     c = 0 a plain cylinder.
 
-    Spheres can form a chain: `count` balls in a row, each rolling, moving together (as if
-    caged). The simulator checks whether the coils would pull them apart."""
+    Spheres can form a chain of `count` balls in a row, each rolling, moving together:
+    - contact "free": balls touch (magnetic gap `gap_mm`); neighbours spin the same way, so
+      their surfaces slide at 2·v (μ = mu_ball). The coils may pull the chain apart (flagged).
+    - spacer_radius_mm: a smaller steel ball between each pair; it does not reach the wall,
+      so it counter-rotates and the contacts roll (rolling coefficient c_rr_contact).
+    - contact "cage": a plastic cage holds the balls `gap_mm` apart (its web thickness). It
+      pushes and pulls, so the chain cannot separate; balls rub on the pockets at v
+      (μ = mu_cage), and the cage itself (cage_mass_g) slides on the tube wall (mu_slide).
+    - spacers + cage: the spacers carry the push (rolling), the cage only the pull (pockets)."""
     radius_mm: float
     material: str = "1018 Steel (hot rolled)"
     length_mm: Optional[float] = None         # default 2·radius
@@ -102,8 +109,13 @@ class Projectile:
     rolling: Optional[bool] = None            # default: a sphere rolls (+2/5 m of spin inertia),
                                               # anything else slides (tube.mu_slide)
     count: int = 1                            # balls in the chain (spheres only)
-    gap_mm: float = 0.05                      # magnetic gap between neighbouring balls (FEMM)
-    mu_ball: float = 0.1                      # sliding friction where neighbouring balls touch
+    gap_mm: float = 0.05                      # magnetic gap between neighbouring elements (FEMM)
+    contact: str = "free"                     # "free" or "cage"
+    mu_ball: float = 0.1                      # free: sliding friction where balls touch
+    spacer_radius_mm: Optional[float] = None  # free: spacer balls between the main balls
+    c_rr_contact: float = 0.002               # rolling resistance at ball-spacer contacts
+    mu_cage: float = 0.15                     # cage: balls on the pockets (POM on steel)
+    cage_mass_g: float = 0.0                  # cage: its own mass, sliding on the wall
 
     def __post_init__(self):
         if self.length_mm is None:
@@ -134,12 +146,36 @@ class Projectile:
         return STEEL_DENSITY * self.volume_m3
 
     @property
+    def spacer_mass_kg(self) -> float:
+        r = (self.spacer_radius_mm or 0.0) / 1000
+        return STEEL_DENSITY * 4 / 3 * math.pi * r ** 3
+
+    @property
+    def elements(self) -> list[tuple[str, float]]:
+        """The chain front to back as (kind, radius_mm): main balls, with spacers in between."""
+        out = []
+        for k in range(self.count):
+            if k and self.spacer_radius_mm:
+                out.append(("spacer", self.spacer_radius_mm))
+            out.append(("main", self.radius_mm))
+        return out
+
+    @property
+    def balls_mass_kg(self) -> float:
+        """Everything that rolls: main balls and spacers."""
+        return self.count * self.element_mass_kg + (self.count - 1) * self.spacer_mass_kg
+
+    @property
     def mass_kg(self) -> float:
-        return self.count * self.element_mass_kg
+        cage = self.cage_mass_g / 1000 if self.contact == "cage" else 0.0
+        return self.balls_mass_kg + cage
 
     @property
     def chain_length_mm(self) -> float:
-        return self.count * self.length_mm + (self.count - 1) * self.gap_mm
+        if self.count == 1:
+            return self.length_mm
+        sizes = [2 * r for _, r in self.elements]
+        return sum(sizes) + (len(sizes) - 1) * self.gap_mm
 
 
 @dataclass
@@ -258,8 +294,15 @@ class Config:
             raise ValueError("projectile: only a sphere can roll; a rod slides (tube.mu_slide)")
         if p.count < 1 or (p.count > 1 and not p.is_sphere):
             raise ValueError("projectile: count ≥ 1, and only spheres form a chain")
-        if p.gap_mm <= 0 or p.mu_ball < 0:
-            raise ValueError("projectile: need gap_mm > 0 and mu_ball ≥ 0")
+        if p.gap_mm <= 0 or min(p.mu_ball, p.mu_cage, p.c_rr_contact, p.cage_mass_g) < 0:
+            raise ValueError("projectile: need gap_mm > 0 and non-negative friction / mass")
+        if p.contact not in ("free", "cage"):
+            raise ValueError("projectile.contact must be 'free' or 'cage'")
+        if p.spacer_radius_mm is not None:
+            if not 0 < p.spacer_radius_mm < p.radius_mm:
+                raise ValueError("projectile: 0 < spacer_radius_mm < radius_mm (a spacer must "
+                                 "not reach the wall, or it cannot counter-rotate)")
+
         if t.outer_radius_mm <= t.inner_radius_mm:
             raise ValueError("tube outer radius must exceed its inner radius (wall thickness > 0)")
         el = self.electronics
