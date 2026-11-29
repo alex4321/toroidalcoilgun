@@ -16,6 +16,7 @@ threshold so results do not depend on where steps happen to fall.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 from .circuit import (DECAY, FREEWHEEL, IDLE, ON, clamp_current, coil_drive, open_circuit_voltage,
@@ -60,8 +61,24 @@ class Event:
 @dataclass
 class SimResult:
     records: list = field(default_factory=list)
+    pulses: list = field(default_factory=list)      # one dict per coil pulse (see Simulator.run)
     events: list = field(default_factory=list)
     summary: dict = field(default_factory=dict)
+
+
+def pulses_to_schedule(pulses) -> list[tuple[float, set]]:
+    """Per-pulse timings → [(t_s, coils on from then)] at every switching moment."""
+    edges = sorted([(p.on_ms, 1, p.coil) for p in pulses] + [(p.off_ms, -1, p.coil) for p in pulses])
+    count: dict = {}
+    out: list = []
+    for t_ms, d, coil in edges:
+        count[coil] = count.get(coil, 0) + d
+        on = {k for k, c in count.items() if c > 0}
+        if out and abs(out[-1][0] - t_ms / 1000) < 1e-15:
+            out[-1] = (out[-1][0], on)
+        else:
+            out.append((t_ms / 1000, on))
+    return out
 
 
 class Simulator:
@@ -82,6 +99,24 @@ class Simulator:
                            if cfg.coils[a].type in self.pair_tables
                            and abs(pitch - self.pair_tables[cfg.coils[a].type].pitch) < 5e-4]
         self.active_pair = None
+        # planner leads (controller mode "planned"): switch on / off earlier by speed × lead
+        el, pl = cfg.electronics, cfg.controller.planner
+        self.lead_on, self.lead_off = [], []
+        for c in self.coils:
+            i_ref = el.i_limit or el.v_oc / c.winding.resistance
+            L = c.table.inductance(0.0, i_ref)
+            rise = L * i_ref / el.v_oc
+            if el.topology == "C":
+                fall = L * i_ref / (el.v_oc + 2 * el.v_diode)
+            elif el.topology == "B":
+                fall = L * i_ref / (el.v_clamp + el.v_diode)
+            else:
+                R = c.winding.resistance
+                fall = L / R * math.log(1 + R * i_ref / el.v_diode)
+            self.lead_on.append((pl.on_lead_s if pl.on_lead_s is not None else rise) * pl.on_lead_scale)
+            self.lead_off.append((pl.off_lead_s if pl.off_lead_s is not None else fall)
+                                 * pl.off_lead_scale)
+        self.on_x_min = None if pl.on_x_min_mm is None else pl.on_x_min_mm / 1000
         p = cfg.projectile
         self.m = p.mass_kg
         self.m_cage = self.m - p.balls_mass_kg              # cage: slides, does not spin
@@ -378,8 +413,14 @@ class Simulator:
         def event(kind, text, coil=None):
             res.events.append(Event(t, kind, text, coil))
 
-        schedule = [(e.t_ms / 1000, set(e.on)) for e in cfg.controller.schedule]
-        by_schedule = cfg.controller.mode == "schedule"
+        mode = cfg.controller.mode
+        if mode == "pulses":
+            schedule = pulses_to_schedule(cfg.controller.pulses)
+        else:
+            schedule = [(e.t_ms / 1000, set(e.on)) for e in cfg.controller.schedule]
+        by_schedule = mode in ("schedule", "pulses")
+        planned = mode == "planned"
+        open_pulse = [None] * n
         sched_i = 0
         sched_on: set = set()
 
@@ -456,17 +497,32 @@ class Simulator:
                     sched_i += 1
             for k, c in enumerate(self.coils):
                 x = ring.local_x(s, c.s)
-                want = (k + 1) in sched_on if by_schedule else c.on_x <= x < c.off_x
+                if by_schedule:
+                    want = (k + 1) in sched_on
+                elif planned:                    # switch points move with the current speed
+                    v = y[1]
+                    x_on = c.on_x - v * self.lead_on[k]
+                    if self.on_x_min is not None:
+                        x_on = max(x_on, self.on_x_min)
+                    want = x_on <= x < c.off_x - v * self.lead_off[k]
+                else:
+                    want = c.on_x <= x < c.off_x
                 i = y[2 + k]
                 if want and command[k] == OFF:
                     on_since[k] = t
                     event("on", f"{c.name} on at x={x * 1000:+.1f} mm, v={y[1]:.3f} m/s", k + 1)
                     issue(k, FREEWHEEL if self.i_hi is not None and i >= self.i_hi else ON)
+                    open_pulse[k] = {"coil": k + 1, "lap": passes + 1, "on_ms": t * 1000,
+                                     "x_on_mm": x * 1000, "v_on": y[1]}
+                    res.pulses.append(open_pulse[k])
                 elif not want and command[k] != OFF:
                     off_since[k] = t
                     event("off", f"{c.name} off at x={x * 1000:+.1f} mm, i={i:.2f} A "
                                  f"(was on {1000 * (t - on_since[k]):.2f} ms)", k + 1)
                     issue(k, OFF)
+                    if open_pulse[k] is not None:
+                        open_pulse[k].update(off_ms=t * 1000, x_off_mm=x * 1000, v_off=y[1],
+                                             i_off=i)
                 elif want and self.i_hi is not None:          # current regulation (PWM)
                     if command[k] == ON and i >= self.i_hi:
                         issue(k, FREEWHEEL)
@@ -533,6 +589,9 @@ class Simulator:
                         event("decayed", f"{c.name} current reached 0, "
                                          f"{1000 * (t - off_since[k]):.3f} ms after switch-off; "
                                          f"ball at x={x * 1000:+.1f} mm", k + 1)
+                        if open_pulse[k] is not None:
+                            open_pulse[k].update(zero_ms=t * 1000, x_zero_mm=x * 1000)
+                            open_pulse[k] = None
                     states[k] = IDLE
             # bus clamp: brake chopper hysteresis
             vb = y[self.iv_bus]

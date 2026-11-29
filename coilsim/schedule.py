@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import os
 
 from . import config as config_mod
 from .api import simulate
@@ -37,12 +38,51 @@ def schedule_from_events(events, decimals: int | None = None) -> list[dict]:
     return out
 
 
-def derive_schedule(cfg_dict: dict, **simulate_kw) -> list[dict]:
-    """Run the config in position mode (no outputs) and return its switching as a schedule."""
+def planning_mode(cfg_dict: dict) -> str:
+    """The switching mode fixed timings are computed with: the config's own if it is one
+    ("position" / "planned"), else the one they were derived from, else "position"."""
+    ctl = cfg_dict.get("controller", {})
+    mode = ctl.get("mode", "position")
+    return mode if mode in ("position", "planned") else ctl.get("derived_from") or "position"
+
+
+def planning_run(cfg_dict: dict, **simulate_kw):
     d = copy.deepcopy(cfg_dict)
-    d["controller"] = {"mode": "position"}
-    res = simulate(d, None, visualize=False, verbose=False, **simulate_kw)
-    return schedule_from_events(res.events)
+    ctl = d.get("controller", {})
+    d["controller"] = {"mode": planning_mode(cfg_dict), "planner": ctl.get("planner", {})}
+    return simulate(d, None, visualize=False, verbose=False, **simulate_kw)
+
+
+def derive_schedule(cfg_dict: dict, **simulate_kw) -> list[dict]:
+    """Run the config's planning mode (no outputs) and return its switching as a schedule."""
+    return schedule_from_events(planning_run(cfg_dict, **simulate_kw).events)
+
+
+def pulses_from_events(events) -> list[dict]:
+    """On/off events → one {coil, on_ms, off_ms} per pulse (exact times). A pulse still on at
+    the end of the run ends at the last event."""
+    t_end = max((e.t for e in events), default=0.0) * 1000
+    on: dict = {}
+    out: list[dict] = []
+    for e in sorted((e for e in events if e.kind in ("on", "off")), key=lambda e: e.t):
+        if e.kind == "on":
+            on[e.coil] = e.t * 1000
+        elif e.coil in on:
+            out.append({"coil": e.coil, "on_ms": on.pop(e.coil), "off_ms": e.t * 1000})
+    out += [{"coil": c, "on_ms": t, "off_ms": max(t_end, t + 1e-6)} for c, t in on.items()]
+    return sorted(out, key=lambda p: (p["on_ms"], p["coil"]))
+
+
+def derive_pulses(cfg_dict: dict, **simulate_kw) -> list[dict]:
+    """Run the config's planning mode and return every pulse with its own on / off time."""
+    return pulses_from_events(planning_run(cfg_dict, **simulate_kw).events)
+
+
+def write_pulses_csv(path: str, pulses: list[dict]) -> None:
+    with open(path, "w") as f:
+        f.write("coil,on_ms,off_ms\n")
+        for p in pulses:
+            f.write(f"{p['coil']},{p['on_ms']!r},{p['off_ms']!r}\n")
 
 
 def dump_config(d, indent: int = 0) -> str:
@@ -63,14 +103,34 @@ def dump_config(d, indent: int = 0) -> str:
 
 def main():
     ap = argparse.ArgumentParser(prog="coilsim.schedule",
-                                 description="derive a coil schedule from a position-controlled run")
+                                 description="freeze a config's switching into fixed timings")
     ap.add_argument("config")
+    ap.add_argument("--pulses", action="store_true",
+                    help="one {coil, on_ms, off_ms} per pulse, in <config>.pulses.csv "
+                         "(default: time → set of coils on, inline)")
     ap.add_argument("--dry-run", action="store_true", help="print the schedule, do not write")
     a = ap.parse_args()
     with open(a.config) as f:
         d = json.load(f)
+    planner = d.get("controller", {}).get("planner")
+    mode = planning_mode(d)
+    if a.pulses:
+        pulses = derive_pulses(d)
+        csv_path = os.path.splitext(a.config)[0] + ".pulses.csv"
+        if a.dry_run:
+            print(f"{len(pulses)} pulses, first: {pulses[:3]}")
+            return
+        write_pulses_csv(csv_path, pulses)
+        d["controller"] = {"mode": "pulses", "pulses_file": os.path.basename(csv_path),
+                           "derived_from": mode} | ({"planner": planner} if planner else {})
+        config_mod.from_dict(d, os.path.dirname(os.path.abspath(a.config)))
+        with open(a.config, "w") as f:
+            f.write(dump_config(d) + "\n")
+        print(f"{a.config}: {len(pulses)} pulses → {csv_path}")
+        return
     sched = derive_schedule(d)
-    d["controller"] = {"mode": "schedule", "schedule": sched}
+    d["controller"] = {"mode": "schedule", "schedule": sched} | (
+        {"derived_from": mode, "planner": planner} if mode == "planned" else {})
     config_mod.from_dict(d)                       # validate before writing
     if a.dry_run:
         print(dump_config(d["controller"]))

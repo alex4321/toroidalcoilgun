@@ -51,3 +51,17 @@ def write_records_csv(records: list, path: str) -> None:
                 row += [c["state"], c["i"], c["v"], c["x_mm"], c["f"], c["temp_c"]]
             row += [r["energy"][k] for k in energy_keys]
             w.writerow(row)
+
+
+PULSE_COLS = ("coil", "lap", "on_ms", "x_on_mm", "v_on", "off_ms", "x_off_mm", "v_off", "i_off",
+              "zero_ms", "x_zero_mm")
+
+
+def write_pulses_log(pulses: list, path: str) -> None:
+    """Every coil pulse: when it switched on / off and where the projectile was (local x relative
+    to that coil's centre, speed), the current at switch-off, and when / where it reached 0."""
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(PULSE_COLS)
+        for p in pulses:
+            w.writerow([p.get(k, "") for k in PULSE_COLS])

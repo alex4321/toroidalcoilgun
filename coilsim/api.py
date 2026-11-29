@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 from . import config as config_mod
 from .femm_tables import DEFAULT_CACHE, get_pair_table, get_table
-from .logs import format_event, format_record, write_records_csv
+from .logs import format_event, format_record, write_pulses_log, write_records_csv
 from .ring import ball_offset, coil_fit, common_pitch
 from .simulator import Simulator
 from .table import CoilTable
@@ -20,6 +20,7 @@ class ShotResult:
     records: list
     events: list
     lines: list = field(default_factory=list)      # the merged, human-readable log
+    pulses: list = field(default_factory=list)     # every coil pulse: times, positions, speeds
     files: dict = field(default_factory=dict)      # what was written to out_dir
 
 
@@ -109,7 +110,7 @@ def simulate(cfg, out_dir: str | None = None, *, visualize: bool = True,
     items = [(r["t"], 1, format_record(r, n)) for r in res.records]
     items += [(e.t, 0, format_event(e)) for e in res.events]
     lines = setup + [l for _, _, l in sorted(items, key=lambda x: (x[0], x[1]))]
-    result = ShotResult(s, res.records, res.events, lines)
+    result = ShotResult(s, res.records, res.events, lines, pulses=res.pulses)
 
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
@@ -119,6 +120,8 @@ def simulate(cfg, out_dir: str | None = None, *, visualize: bool = True,
             fh.write("\n".join(lines) + "\n")
         f["records"] = os.path.join(out_dir, "records.csv")
         write_records_csv(res.records, f["records"])
+        f["pulses"] = os.path.join(out_dir, "pulses.csv")
+        write_pulses_log(res.pulses, f["pulses"])
         f["summary"] = os.path.join(out_dir, "summary.json")
         with open(f["summary"], "w") as fh:
             json.dump(s | {"config": cfg.to_dict()}, fh, indent=1, default=str)

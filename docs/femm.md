@@ -331,7 +331,25 @@ GIF quantisation noise (≤ 0.01 % of pixels).
 How the pieces described above are implemented today:
 - The ball moving the coil in the FEMM model is done the other way round: the coil (with its
   outer core) moves and the ball stays on the axis, so the axis boundary is never torn.
-- **Controller**, `controller` in the config, two modes:
+- **Controller**, `controller` in the config. Every coil pass is a *pulse*. Modes:
+  - `"pulses"`: fixed timings with one `{coil, on_ms, off_ms}` per pulse, so every pulse of
+    every coil has its own times (overlaps allowed). Inline (`pulses`) or, for long shots with
+    thousands of pulses, a CSV next to the config (`pulses_file`: `coil,on_ms,off_ms`).
+    Internally turned into the same time → coils-on timeline as `"schedule"`, with steps
+    landing exactly on every switching time.
+  - `"planned"`: a rough speed-aware rule that picks each pulse's switch points from the
+    speed at that moment. Coil k switches on at local x = on_x_mm − v·lead_on (not before
+    `on_x_min_mm`) and off at off_x_mm − v·lead_off. The leads default to the coil's own
+    current rise time L·I/V_bus and turn-off time (L·I/(V_bus + 2·V_D) for option C, via the
+    clamp for B, the L/R decay for A), each times `on_lead_scale` / `off_lead_scale`; or set
+    them in seconds. This stands in for what sensors plus an MCU would do, and is how fixed
+    per-pulse timings are planned; exact optimisation of each pulse comes later.
+  - `python -m coilsim.schedule --pulses configs/<name>.json` runs the config's planning mode
+    (`position` or `planned`, kept as `derived_from`) and freezes every pulse into
+    `<name>.pulses.csv` (exact times, so a replay reproduces the run).
+  - Every run writes `pulses.csv`: per pulse the coil, lap, on / off time, the projectile's
+    local x and speed at both moments, the current at switch-off, and when and where it
+    reached zero.
   - `"schedule"`: pre-coded timing. A list of `{"t_ms": …, "on": [coil numbers]}`. From each
     time on, exactly the listed coils are on. Every other coil that was on switches off and
     recuperates (its current decays through the turn-off path). Integration steps land exactly

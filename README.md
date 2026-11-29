@@ -145,6 +145,12 @@ changing any parameter, run:
 This rewrites the config's schedule in place; `--dry-run` only prints it. Or set
 `"controller": {"mode": "position"}` to switch on positions directly (ideal sensors).
 
+With `--pulses`, every pulse gets its own on / off time in `<config>.pulses.csv`
+(`mode: "pulses"`), planned by the config's `position` or `planned` mode. `planned` moves each
+pulse's switch points with the current speed (by the coil's rise / turn-off time). Every run
+also writes `pulses.csv`: each pulse's times, the projectile's position and speed at
+switch-on / off, and the current.
+
 **Grid search.** A sweep spec (see [configs/sweeps/](configs/sweeps/)) names a base config and
 axes of options. Each axis is either a path with plain values (`"electronics.i_limit": [10, 20,
 40]`; `*` means every list element, e.g. `coils.*.off_x_mm`) or a list of linked settings. Every
@@ -188,7 +194,7 @@ measured from the lock along the direction of travel. Each section, with its key
 | `ring` | `radius_m`, `exit_after_laps` |
 | `electronics` | `topology` (`A` / `B` / `C`, see [electronics.md](docs/electronics.md)), source `v_oc` / `r_int` / `i_max` / `i_sink_max` / `capacity_ah` / `v_oc_empty`, `c_bus`, `bus_clamp` (TVS or brake chopper), `r_on`, `v_diode` / `r_diode`, `switch_delay_s`, PWM `i_limit` / `i_band`, `ratings` |
 | `start` | `angle_deg`, `v`, `coil_temp_c` |
-| `controller` | `mode` (`schedule` / `position`), `schedule`: list of `{"t_ms", "on": [coil numbers]}` |
+| `controller` | `mode`: `position` (fixed windows), `planned` (each pulse's switch points moved by speed × lead: `planner`), `pulses` (fixed timings, one `{coil, on_ms, off_ms}` per pulse, inline or `pulses_file` CSV), `schedule` (`{"t_ms", "on": [coils]}` timeline) |
 | `table` | FEMM sweep: `x_step_mm`, `n_currents`, `i_max`; `coupling`: `none` (single-coil tables) or `pair` (two-coil tables: neighbouring coils carrying current together are modelled with their mutual coupling; `pair_n_sigma`, `pair_n_share`) |
 | `run` | `t_max_s`, logging and animation intervals, integrator limits |
 

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from dataclasses import dataclass, field, asdict
 from typing import Optional
 
@@ -80,11 +81,39 @@ class ScheduleEntry:
 
 
 @dataclass
-class Controller:
-    mode: str = "position"          # "position": coil on_x/off_x windows (ideal sensors)
-                                    # "schedule": pre-coded timing, a list of ScheduleEntry
-    schedule: list[ScheduleEntry] = field(default_factory=list)
+class Pulse:
+    coil: int                       # 1-based
+    on_ms: float                    # switch on …
+    off_ms: float                   # … and off (then the current decays); every pulse its own
 
+
+@dataclass
+class Planner:
+    """Rough speed-aware switch points (controller mode "planned"). Coil k switches on when the
+    projectile's local x reaches on_x_mm − v·on_lead and off at off_x_mm − v·off_lead (v = speed
+    at that moment), so every pulse gets its own timing. A lead of None is estimated from the
+    coil: the current rise time L·I/V_bus (on) and the turn-off time of the drive topology (off),
+    each times its scale."""
+    on_lead_s: Optional[float] = None
+    off_lead_s: Optional[float] = None
+    on_lead_scale: float = 1.0
+    off_lead_scale: float = 1.0
+    on_x_min_mm: Optional[float] = None     # earliest switch-on (caps how many coils overlap)
+
+
+@dataclass
+class Controller:
+    mode: str = "position"          # "position": fixed coil on_x/off_x windows (ideal sensors)
+                                    # "planned":  speed-dependent windows (Planner), per pulse
+                                    # "pulses":   fixed timings, one {coil, on_ms, off_ms} per
+                                    #             pulse (inline `pulses` or a CSV `pulses_file`)
+                                    # "schedule": fixed timings as time → set of coils on
+    schedule: list[ScheduleEntry] = field(default_factory=list)
+    pulses: list[Pulse] = field(default_factory=list)
+    pulses_file: Optional[str] = None
+    planner: Planner = field(default_factory=Planner)
+    derived_from: Optional[str] = None  # fixed timings: the mode ("position" / "planned") they
+                                        # were computed with, used to recompute them
 
 @dataclass
 class Projectile:
@@ -364,14 +393,20 @@ class Config:
         if self.table.pair_n_share < 3 or self.table.pair_n_sigma < 1:
             raise ValueError("table: need pair_n_share ≥ 3 and pair_n_sigma ≥ 1")
         ctl = self.controller
-        if ctl.mode not in ("position", "schedule"):
-            raise ValueError("controller.mode must be 'position' or 'schedule'")
+        if ctl.mode not in ("position", "planned", "schedule", "pulses"):
+            raise ValueError("controller.mode must be 'position', 'planned', 'schedule' or 'pulses'")
         for k, c in enumerate(self.coils):
             if c.type not in self.coil_types:
                 raise ValueError(f"coil {k + 1}: unknown type {c.type!r}")
-            if ctl.mode == "position" and (c.on_x_mm is None or c.off_x_mm is None
-                                           or c.on_x_mm >= c.off_x_mm):
-                raise ValueError(f"coil {k + 1}: position mode needs on_x_mm < off_x_mm")
+            if ctl.mode in ("position", "planned") and (c.on_x_mm is None or c.off_x_mm is None
+                                                        or c.on_x_mm >= c.off_x_mm):
+                raise ValueError(f"coil {k + 1}: {ctl.mode} mode needs on_x_mm < off_x_mm")
+        if ctl.mode == "pulses":
+            if not ctl.pulses:
+                raise ValueError("controller: pulses mode needs pulses (or a pulses_file)")
+            for pu in ctl.pulses:
+                if not 1 <= pu.coil <= len(self.coils) or not 0 <= pu.on_ms < pu.off_ms:
+                    raise ValueError(f"controller.pulses: bad pulse {pu}")
         if ctl.mode == "schedule":
             if not ctl.schedule:
                 raise ValueError("controller.schedule is empty")
@@ -404,12 +439,26 @@ def _electronics(d: dict) -> Electronics:
     return Electronics(**d)
 
 
-def _controller(d: dict) -> Controller:
+def read_pulses_csv(path: str) -> list[Pulse]:
+    import csv
+    with open(path) as f:
+        return [Pulse(int(r["coil"]), float(r["on_ms"]), float(r["off_ms"]))
+                for r in csv.DictReader(f)]
+
+
+def _controller(d: dict, base_dir: Optional[str] = None) -> Controller:
+    pulses = [Pulse(**p) for p in d.get("pulses", [])]
+    pf = d.get("pulses_file")
+    if pf:
+        path = pf if os.path.isabs(pf) else os.path.join(base_dir or os.getcwd(), pf)
+        pulses = read_pulses_csv(path)
     return Controller(mode=d.get("mode", "position"),
-                      schedule=[ScheduleEntry(**e) for e in d.get("schedule", [])])
+                      schedule=[ScheduleEntry(**e) for e in d.get("schedule", [])],
+                      pulses=pulses, pulses_file=pf, planner=Planner(**d.get("planner", {})),
+                      derived_from=d.get("derived_from"))
 
 
-def from_dict(d: dict) -> Config:
+def from_dict(d: dict, base_dir: Optional[str] = None) -> Config:
     types = [_coil_type(t) for t in d["coil_types"]]
     cfg = Config(
         name=d["name"],
@@ -420,7 +469,7 @@ def from_dict(d: dict) -> Config:
         ring=Ring(**d["ring"]),
         electronics=_electronics(d.get("electronics", {})),
         start=Start(**d["start"]),
-        controller=_controller(d.get("controller", {})),
+        controller=_controller(d.get("controller", {}), base_dir),
         table=TableSpec(**d.get("table", {})),
         run=RunSpec(**d.get("run", {})),
     )
@@ -435,4 +484,4 @@ def load(path_or_dict) -> Config:
     if isinstance(path_or_dict, dict):
         return from_dict(path_or_dict)
     with open(path_or_dict) as f:
-        return from_dict(json.load(f))
+        return from_dict(json.load(f), os.path.dirname(os.path.abspath(path_or_dict)))

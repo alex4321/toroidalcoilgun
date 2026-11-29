@@ -471,6 +471,36 @@ What this says about the design:
   +5.1, +3.5, +2.6 m/s. Run longer, it reaches 50.8 m/s after 12 laps and 55.4 m/s after 25
   (+0.2 m/s per lap by then, efficiency 8.6 %). Wall friction grows with v², and current rise
   and suck-back worsen with speed. In the model the lock can usefully open after ~10–12 laps.
+- **Long shots with per-pulse timing** (`configs/sweeps/ring16_timing.json`: 540 runs of 1 s,
+  then 3 s re-runs of the best fixed-window and best `planned` timing per projectile × design
+  × bus; two-coil tables, 40 A). `planned` gives every pulse its own switch-on and switch-off
+  time. Each point moves earlier by speed × (rise or turn-off time) × scale. A single Ø7.5 mm
+  ball (`ring16_ball`) is compared against chain3 + cage + spacers.
+
+  | Projectile | Design | Bus | Fixed windows, v at 0.5 / 1 / 3 s | Planned, v at 0.5 / 1 / 3 s |
+  |---|---|---|---|---|
+  | ball | 1.0 mm, 8 mm build | 36 V | 74.0 / 82.7 / 82.9 | 77.0 / 90.1 / **90.7** |
+  | ball | 1.0 mm, 8 mm build | 48 V | 74.9 / 94.0 / **95.7** | 77.6 / 93.6 / 95.4 |
+  | ball | 0.8 mm, 4 mm / 1.25 mm, 8 mm | 36–48 V | 47 / 65 / 71; 45 / 63 / 69 | same ±0.3 |
+  | chain3 | 1.0 mm, 8 mm build | 36 V | 74.9 / 76.0 / 75.9 | 76.3 / 78.1 / **78.0** |
+  | chain3 | 1.0 mm, 8 mm build | 48 V | 87.2 / 88.6 / 88.4 | 89.1 / 93.6 / **93.7**¹ |
+  | chain3 | 0.8 mm, 4 mm / 1.25 mm, 8 mm | 36–48 V | 69 / 79 / 79.5; 66 / 76 / 77 | 1–2 m/s lower |
+
+  ¹ 20 % of that 3 s run had a third coil near the chain, which the pair model does not
+  cover (5–14 % in the others). Treat that number as rough.
+  - **Every run levels off by 1–2 s.** Between 2.7 and 3 s the speed changes by under
+    ±0.5 m/s². Shots of 2–3 s gain nothing over 1 s.
+  - **Planned timing helps only where current builds too slowly**: +8 m/s (ball, 36 V) and
+    +5 m/s (chain3, 48 V) with the many-turn coil. The low-turn designs reach their 40 A
+    within a pulse at either voltage, so 36 → 48 V and the planner change nothing there. Their
+    limit is ampere-turns at 40 A.
+  - **The light ball (~1.7 g) is faster but carries far less energy**: 7.6 J at 94 m/s against
+    35 J for chain3 at 93.6 m/s. Efficiency at the plateau is 0.3–1.7 %, because nearly all
+    the energy now goes into friction and drag.
+  - Only three lead scales were tried. Tuning each pulse individually is the next step.
+  - Outputs (generated, not tracked): `runs/sweeps/ring16_timing/` (`results.csv`, `sweep.log`)
+    and `runs/sweeps/ring16_timing/long_3s/` (`table.txt`, `stage3s.json`, and the
+    `stage3s.py` that produced them).
 - **Timing must come from sensors on the real device.** A pre-coded time schedule reproduces
   a run exactly, but it is brittle. With long windows a timing error grows ~4× per pulse, and a
   0.1 V lower battery took one run from 6.3 to 1.7 m/s. See [electronics.md](electronics.md),

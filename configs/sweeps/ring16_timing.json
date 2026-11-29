@@ -1,0 +1,660 @@
+{
+  "name": "ring16_timing",
+  "_comment": "Fixed switch windows vs. per-pulse planned timing (switch points moved by speed × rise / turn-off time), roughly tuned, for the three best coil designs at 36 / 48 V, with a single Ø7.5 mm ball or the 3-ball chain (spacers + light cage). 1 s shots, lock never opens; pair-coupled model.",
+  "base": "configs/ring16_chain3.json",
+  "objective": "v_end",
+  "constraints": {
+    "bus_min_v": {
+      "min": 18.0
+    },
+    "coupled_frac": {
+      "max": 0.15
+    }
+  },
+  "grid": {
+    "model": [
+      {"label": "pair", "table.coupling": "pair", "ring.exit_after_laps": 100000, "run.t_max_s": 1.0}
+    ],
+    "projectile": [
+      {
+        "label": "chain3",
+        "projectile": {
+          "radius_mm": 3.75,
+          "material": "1018 Steel (hot rolled)",
+          "count": 3,
+          "gap_mm": 0.05,
+          "spacer_radius_mm": 3.4,
+          "c_rr_contact": 0.002,
+          "contact": "cage",
+          "mu_cage": 0.15,
+          "cage_mass_g": 0.2
+        },
+        "start.angle_deg": 18.0
+      },
+      {
+        "label": "ball",
+        "projectile": {
+          "radius_mm": 3.75,
+          "material": "1018 Steel (hot rolled)",
+          "rolling": true
+        },
+        "start.angle_deg": 25.0
+      }
+    ],
+    "coil": [
+      {
+        "label": "0.8 mm wire, 4 mm build, ferrite",
+        "coil_types.0.wire.d_cu_mm": 0.8,
+        "coil_types.0.wire.d_ins_mm": 0.86,
+        "coil_types.0.r_out_mm": 10.2,
+        "coil_types.0.length_mm": 37.6,
+        "coil_types.0.outer_core": {
+          "material": "Soft magnetic ferrite (Fe-Ni-Zn-V)",
+          "r_in_mm": 10.2,
+          "r_out_mm": 12.2,
+          "length_mm": 41.6,
+          "cap_mm": 2.0
+        }
+      },
+      {
+        "label": "1.0 mm wire, 8 mm build, ferrite",
+        "coil_types.0.wire.d_cu_mm": 1.0,
+        "coil_types.0.wire.d_ins_mm": 1.06,
+        "coil_types.0.r_out_mm": 14.2,
+        "coil_types.0.length_mm": 37.6,
+        "coil_types.0.outer_core": {
+          "material": "Soft magnetic ferrite (Fe-Ni-Zn-V)",
+          "r_in_mm": 14.2,
+          "r_out_mm": 16.2,
+          "length_mm": 41.6,
+          "cap_mm": 2.0
+        }
+      },
+      {
+        "label": "1.25 mm wire, 8 mm build, ferrite",
+        "coil_types.0.wire.d_cu_mm": 1.25,
+        "coil_types.0.wire.d_ins_mm": 1.32,
+        "coil_types.0.r_out_mm": 14.2,
+        "coil_types.0.length_mm": 37.6,
+        "coil_types.0.outer_core": {
+          "material": "Soft magnetic ferrite (Fe-Ni-Zn-V)",
+          "r_in_mm": 14.2,
+          "r_out_mm": 16.2,
+          "length_mm": 41.6,
+          "cap_mm": 2.0
+        }
+      }
+    ],
+    "bus": [
+      {
+        "label": "36 V",
+        "electronics.v_oc": 36.0,
+        "electronics.v_oc_empty": 29.45,
+        "electronics.bus_clamp": {
+          "type": "brake",
+          "v_on": 41.0,
+          "v_off": 39.0,
+          "r": 2.0
+        },
+        "electronics.ratings.bus_voltage_v": 48.0,
+        "electronics.ratings.switch_voltage_v": 60.0
+      },
+      {
+        "label": "48 V",
+        "electronics.v_oc": 48.0,
+        "electronics.v_oc_empty": 39.27,
+        "electronics.bus_clamp": {
+          "type": "brake",
+          "v_on": 53.0,
+          "v_off": 51.0,
+          "r": 2.0
+        },
+        "electronics.ratings.bus_voltage_v": 60.0,
+        "electronics.ratings.switch_voltage_v": 72.0
+      }
+    ],
+    "electronics.i_limit": [40.0],
+    "timing": [
+      {
+        "label": "fixed on -42.6 off -3",
+        "controller": {
+          "mode": "position"
+        },
+        "coils.*.on_x_mm": -42.6,
+        "coils.*.off_x_mm": -3.0
+      },
+      {
+        "label": "fixed on -42.6 off -6",
+        "controller": {
+          "mode": "position"
+        },
+        "coils.*.on_x_mm": -42.6,
+        "coils.*.off_x_mm": -6.0
+      },
+      {
+        "label": "fixed on -42.6 off -10",
+        "controller": {
+          "mode": "position"
+        },
+        "coils.*.on_x_mm": -42.6,
+        "coils.*.off_x_mm": -10.0
+      },
+      {
+        "label": "fixed on -55 off -3",
+        "controller": {
+          "mode": "position"
+        },
+        "coils.*.on_x_mm": -55.0,
+        "coils.*.off_x_mm": -3.0
+      },
+      {
+        "label": "fixed on -55 off -6",
+        "controller": {
+          "mode": "position"
+        },
+        "coils.*.on_x_mm": -55.0,
+        "coils.*.off_x_mm": -6.0
+      },
+      {
+        "label": "fixed on -55 off -10",
+        "controller": {
+          "mode": "position"
+        },
+        "coils.*.on_x_mm": -55.0,
+        "coils.*.off_x_mm": -10.0
+      },
+      {
+        "label": "fixed on -65 off -3",
+        "controller": {
+          "mode": "position"
+        },
+        "coils.*.on_x_mm": -65.0,
+        "coils.*.off_x_mm": -3.0
+      },
+      {
+        "label": "fixed on -65 off -6",
+        "controller": {
+          "mode": "position"
+        },
+        "coils.*.on_x_mm": -65.0,
+        "coils.*.off_x_mm": -6.0
+      },
+      {
+        "label": "fixed on -65 off -10",
+        "controller": {
+          "mode": "position"
+        },
+        "coils.*.on_x_mm": -65.0,
+        "coils.*.off_x_mm": -10.0
+      },
+      {
+        "label": "planned on -42.6-0·v·rise off -3-0.25·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 0.0,
+            "off_lead_scale": 0.25,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -42.6,
+        "coils.*.off_x_mm": -3.0
+      },
+      {
+        "label": "planned on -42.6-0·v·rise off -3-0.5·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 0.0,
+            "off_lead_scale": 0.5,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -42.6,
+        "coils.*.off_x_mm": -3.0
+      },
+      {
+        "label": "planned on -42.6-0·v·rise off -3-0.75·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 0.0,
+            "off_lead_scale": 0.75,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -42.6,
+        "coils.*.off_x_mm": -3.0
+      },
+      {
+        "label": "planned on -42.6-0·v·rise off -6-0.25·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 0.0,
+            "off_lead_scale": 0.25,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -42.6,
+        "coils.*.off_x_mm": -6.0
+      },
+      {
+        "label": "planned on -42.6-0·v·rise off -6-0.5·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 0.0,
+            "off_lead_scale": 0.5,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -42.6,
+        "coils.*.off_x_mm": -6.0
+      },
+      {
+        "label": "planned on -42.6-0·v·rise off -6-0.75·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 0.0,
+            "off_lead_scale": 0.75,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -42.6,
+        "coils.*.off_x_mm": -6.0
+      },
+      {
+        "label": "planned on -42.6-0.5·v·rise off -3-0.25·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 0.5,
+            "off_lead_scale": 0.25,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -42.6,
+        "coils.*.off_x_mm": -3.0
+      },
+      {
+        "label": "planned on -42.6-0.5·v·rise off -3-0.5·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 0.5,
+            "off_lead_scale": 0.5,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -42.6,
+        "coils.*.off_x_mm": -3.0
+      },
+      {
+        "label": "planned on -42.6-0.5·v·rise off -3-0.75·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 0.5,
+            "off_lead_scale": 0.75,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -42.6,
+        "coils.*.off_x_mm": -3.0
+      },
+      {
+        "label": "planned on -42.6-0.5·v·rise off -6-0.25·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 0.5,
+            "off_lead_scale": 0.25,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -42.6,
+        "coils.*.off_x_mm": -6.0
+      },
+      {
+        "label": "planned on -42.6-0.5·v·rise off -6-0.5·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 0.5,
+            "off_lead_scale": 0.5,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -42.6,
+        "coils.*.off_x_mm": -6.0
+      },
+      {
+        "label": "planned on -42.6-0.5·v·rise off -6-0.75·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 0.5,
+            "off_lead_scale": 0.75,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -42.6,
+        "coils.*.off_x_mm": -6.0
+      },
+      {
+        "label": "planned on -42.6-1·v·rise off -3-0.25·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 1.0,
+            "off_lead_scale": 0.25,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -42.6,
+        "coils.*.off_x_mm": -3.0
+      },
+      {
+        "label": "planned on -42.6-1·v·rise off -3-0.5·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 1.0,
+            "off_lead_scale": 0.5,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -42.6,
+        "coils.*.off_x_mm": -3.0
+      },
+      {
+        "label": "planned on -42.6-1·v·rise off -3-0.75·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 1.0,
+            "off_lead_scale": 0.75,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -42.6,
+        "coils.*.off_x_mm": -3.0
+      },
+      {
+        "label": "planned on -42.6-1·v·rise off -6-0.25·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 1.0,
+            "off_lead_scale": 0.25,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -42.6,
+        "coils.*.off_x_mm": -6.0
+      },
+      {
+        "label": "planned on -42.6-1·v·rise off -6-0.5·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 1.0,
+            "off_lead_scale": 0.5,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -42.6,
+        "coils.*.off_x_mm": -6.0
+      },
+      {
+        "label": "planned on -42.6-1·v·rise off -6-0.75·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 1.0,
+            "off_lead_scale": 0.75,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -42.6,
+        "coils.*.off_x_mm": -6.0
+      },
+      {
+        "label": "planned on -55-0·v·rise off -3-0.25·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 0.0,
+            "off_lead_scale": 0.25,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -55.0,
+        "coils.*.off_x_mm": -3.0
+      },
+      {
+        "label": "planned on -55-0·v·rise off -3-0.5·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 0.0,
+            "off_lead_scale": 0.5,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -55.0,
+        "coils.*.off_x_mm": -3.0
+      },
+      {
+        "label": "planned on -55-0·v·rise off -3-0.75·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 0.0,
+            "off_lead_scale": 0.75,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -55.0,
+        "coils.*.off_x_mm": -3.0
+      },
+      {
+        "label": "planned on -55-0·v·rise off -6-0.25·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 0.0,
+            "off_lead_scale": 0.25,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -55.0,
+        "coils.*.off_x_mm": -6.0
+      },
+      {
+        "label": "planned on -55-0·v·rise off -6-0.5·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 0.0,
+            "off_lead_scale": 0.5,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -55.0,
+        "coils.*.off_x_mm": -6.0
+      },
+      {
+        "label": "planned on -55-0·v·rise off -6-0.75·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 0.0,
+            "off_lead_scale": 0.75,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -55.0,
+        "coils.*.off_x_mm": -6.0
+      },
+      {
+        "label": "planned on -55-0.5·v·rise off -3-0.25·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 0.5,
+            "off_lead_scale": 0.25,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -55.0,
+        "coils.*.off_x_mm": -3.0
+      },
+      {
+        "label": "planned on -55-0.5·v·rise off -3-0.5·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 0.5,
+            "off_lead_scale": 0.5,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -55.0,
+        "coils.*.off_x_mm": -3.0
+      },
+      {
+        "label": "planned on -55-0.5·v·rise off -3-0.75·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 0.5,
+            "off_lead_scale": 0.75,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -55.0,
+        "coils.*.off_x_mm": -3.0
+      },
+      {
+        "label": "planned on -55-0.5·v·rise off -6-0.25·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 0.5,
+            "off_lead_scale": 0.25,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -55.0,
+        "coils.*.off_x_mm": -6.0
+      },
+      {
+        "label": "planned on -55-0.5·v·rise off -6-0.5·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 0.5,
+            "off_lead_scale": 0.5,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -55.0,
+        "coils.*.off_x_mm": -6.0
+      },
+      {
+        "label": "planned on -55-0.5·v·rise off -6-0.75·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 0.5,
+            "off_lead_scale": 0.75,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -55.0,
+        "coils.*.off_x_mm": -6.0
+      },
+      {
+        "label": "planned on -55-1·v·rise off -3-0.25·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 1.0,
+            "off_lead_scale": 0.25,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -55.0,
+        "coils.*.off_x_mm": -3.0
+      },
+      {
+        "label": "planned on -55-1·v·rise off -3-0.5·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 1.0,
+            "off_lead_scale": 0.5,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -55.0,
+        "coils.*.off_x_mm": -3.0
+      },
+      {
+        "label": "planned on -55-1·v·rise off -3-0.75·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 1.0,
+            "off_lead_scale": 0.75,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -55.0,
+        "coils.*.off_x_mm": -3.0
+      },
+      {
+        "label": "planned on -55-1·v·rise off -6-0.25·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 1.0,
+            "off_lead_scale": 0.25,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -55.0,
+        "coils.*.off_x_mm": -6.0
+      },
+      {
+        "label": "planned on -55-1·v·rise off -6-0.5·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 1.0,
+            "off_lead_scale": 0.5,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -55.0,
+        "coils.*.off_x_mm": -6.0
+      },
+      {
+        "label": "planned on -55-1·v·rise off -6-0.75·v·fall",
+        "controller": {
+          "mode": "planned",
+          "planner": {
+            "on_lead_scale": 1.0,
+            "off_lead_scale": 0.75,
+            "on_x_min_mm": -80.0
+          }
+        },
+        "coils.*.on_x_mm": -55.0,
+        "coils.*.off_x_mm": -6.0
+      }
+    ]
+  }
+}
