@@ -17,13 +17,19 @@ from . import config as config_mod
 from .api import simulate
 
 
-def schedule_from_events(events, decimals: int = 4) -> list[dict]:
-    """On/off events → schedule entries (times rounded to `decimals` ms)."""
+def schedule_from_events(events, decimals: int | None = None) -> list[dict]:
+    """On/off events → schedule entries; times in ms, unrounded unless `decimals` is given.
+
+    A replayed schedule is open-loop, so any timing difference grows pulse by pulse (with long
+    on-windows ~4× per pulse). Even rounding to 1e-12 s shifts the integrator's step pattern
+    enough to show after ten pulses, so by default the exact float times are kept: the replay
+    then takes the same steps as the run it came from.
+    """
     on: set = set()
     out: list[dict] = []
     for e in sorted((e for e in events if e.kind in ("on", "off")), key=lambda e: e.t):
         (on.add if e.kind == "on" else on.discard)(e.coil)
-        t_ms = round(e.t * 1000, decimals)
+        t_ms = e.t * 1000 if decimals is None else round(e.t * 1000, decimals)
         if out and out[-1]["t_ms"] == t_ms:
             out[-1]["on"] = sorted(on)
         else:

@@ -1,6 +1,6 @@
 {
   "name": "ring4_long",
-  "_comment": "Variant of ring4: each coil switches on just after the ball passes the previous coil's centre (on_x = -(pitch - 1 mm) = -391.7 mm) and off 3 mm before its own centre, so one coil is on almost all the time. Runs in position mode (ideal sensors): a pre-coded time schedule is unstable with such long windows, its timing error grows ~4x per pulse.",
+  "_comment": "Variant of ring4: each coil switches on just after the ball passes the previous coil's centre (on_x = -(pitch - 1 mm) = -391.7 mm) and off 3 mm before its own centre, so one coil is on almost all the time.",
   "coil_types": [
     {
       "name": "short",
@@ -59,6 +59,49 @@
     "viz_dt_s": 0.02
   },
   "controller": {
-    "mode": "position"
+    "mode": "schedule",
+    "schedule": [
+      {"t_ms": 0.0, "on": [1]},
+      {"t_ms": 20.329810887316306, "on": []},
+      {"t_ms": 22.35623203300976, "on": [2]},
+      {"t_ms": 211.26162807159508, "on": []},
+      {"t_ms": 212.55500566804568, "on": [3]},
+      {"t_ms": 344.31781349347926, "on": []},
+      {"t_ms": 345.44916722277964, "on": [4]},
+      {"t_ms": 453.001596669144, "on": []},
+      {"t_ms": 453.98225584215544, "on": [1]},
+      {"t_ms": 547.2456969486849, "on": []},
+      {"t_ms": 548.1115566174063, "on": [2]},
+      {"t_ms": 631.7641333628635, "on": []},
+      {"t_ms": 632.5377015136166, "on": [3]},
+      {"t_ms": 709.114178732105, "on": []},
+      {"t_ms": 709.845494134863, "on": [4]},
+      {"t_ms": 780.9820603568725, "on": []},
+      {"t_ms": 781.6509737119134, "on": [1]},
+      {"t_ms": 848.3728694240365, "on": []},
+      {"t_ms": 849.0218069858813, "on": [2]},
+      {"t_ms": 912.1422873166155, "on": []},
+      {"t_ms": 912.741417154549, "on": [3]},
+      {"t_ms": 972.8116973065476, "on": []},
+      {"t_ms": 973.3821750599086, "on": [4]},
+      {"t_ms": 1030.7955983098927, "on": []},
+      {"t_ms": 1031.3568646474876, "on": [1]},
+      {"t_ms": 1086.4933313188817, "on": []},
+      {"t_ms": 1087.03604909246, "on": [2]},
+      {"t_ms": 1140.190439347839, "on": []},
+      {"t_ms": 1140.6962321025946, "on": [3]},
+      {"t_ms": 1192.0470384886396, "on": []},
+      {"t_ms": 1192.5533128595212, "on": [4]},
+      {"t_ms": 1242.304186256095, "on": []},
+      {"t_ms": 1242.7921331871598, "on": [1]},
+      {"t_ms": 1291.1139993108886, "on": []},
+      {"t_ms": 1291.5756230474753, "on": [2]},
+      {"t_ms": 1338.5878395340228, "on": []},
+      {"t_ms": 1339.0408249443678, "on": [3]},
+      {"t_ms": 1384.8462966337077, "on": []},
+      {"t_ms": 1385.2993960302504, "on": [4]},
+      {"t_ms": 1430.0051005133248, "on": []},
+      {"t_ms": 1430.4495783355217, "on": [1]}
+    ]
   }
 }

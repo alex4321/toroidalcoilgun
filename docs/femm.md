@@ -296,9 +296,9 @@ How the pieces described above are implemented today:
     sensors, with no speed-dependent advance.
   - `python -m coilsim.schedule configs/<name>.json` runs the position windows and writes their
     switching times into the config as a schedule. That is how the three configs got theirs.
-    Being open-loop, a schedule replayed against slightly different physics drifts: a small
-    timing error shifts when the ball reaches the next coil, and it compounds pulse by pulse.
-    That is the case for real sensors later.
+    Schedule times are stored unrounded, so a replay takes exactly the same integration steps
+    and reproduces the position run (all six configs match to 6 digits). See "Schedules are
+    exact but brittle" below for why this matters.
   - No PWM / current limiting yet.
 - **Single-coil tables only.** The pair table (section 1b) is not built yet. The active-coil check
   is in place and flags any moment when two coils carry current within reach of the ball.
@@ -329,7 +329,7 @@ What they show (sensible, not optimised):
 
 **Long windows** (`*_long` configs). Each coil switches on just after the ball passes the
 previous coil and stays on until 3 mm before its own centre, so a coil is on ~96–99 % of the
-time (vs 4–24 % above). Position mode:
+time (vs 4–24 % above):
 
 | Config | Exit speed | vs short window | Source energy | Efficiency |
 |---|---|---|---|---|
@@ -341,12 +341,21 @@ time (vs 4–24 % above). Position mode:
   each pulse pushes a bit harder. The coil does nothing useful while the ball is out of its
   reach (±55 mm), though. That time is pure I²R heat, 20–30× the energy for 6–19 % more speed.
   The denser the coils, the smaller the useless part, hence ring8 gains the most.
-- **A pre-coded schedule is unstable here.** Replaying the switching times of a position run
-  makes the timing error grow ~4× per pulse (0.1 mm → 144 mm by the 10th off). With the coil
-  already at full current, only the switch-off moment matters. A ball that arrives late meets
-  an early switch-off, gets less push, arrives later still. These configs therefore run in
-  position mode (sensors). The short-window configs stay stable on their schedules (5.95 vs
-  5.97 m/s).
+
+**Schedules are exact but brittle.** Any position-based switching can be written as a time
+schedule (that is how all six configs get theirs), but a schedule fits only the exact conditions
+it was computed for. With long windows the coil is at full current long before the ball arrives,
+so only the switch-off moment matters: a ball that arrives late meets an early switch-off, gets
+less push and arrives later still. A timing error therefore grows ~4× per pulse.
+- Rounding the stored times to 0.1 µs turned `toy2_long` from 6.32 into 5.28 m/s (0.1 mm
+  error at the 3rd switch-off, 144 mm by the 10th). Even 1e-12 s rounding changed the integrator's
+  step pattern enough to show. So times are stored unrounded, and the replay is exact.
+- Same `toy2_long` schedule, physics changed slightly: bus 22.0 → 21.9 V gives 1.66 m/s
+  (position mode: 6.29); rolling resistance +3 % gives 2.55 m/s (position: 6.31).
+- A smaller integration step does not help: the integration is already accurate, and the
+  problem is any mismatch between the conditions a schedule was made for and the ones it runs
+  in. After changing any parameter, regenerate the schedule (`python -m coilsim.schedule`).
+- On real hardware the mismatches are much larger, which is the case for sensors there.
 
 ## Milestones
 

@@ -89,3 +89,14 @@ def test_dump_config_roundtrip_and_compact(toy_dict):
     assert json.loads(text) == toy_dict
     assert '{"t_ms": 2.5, "on": []}' in text                  # one line per entry
     assert '{"type": "short", "angle_deg": 90' in text        # one line per coil
+
+
+def test_long_window_schedule_replays_over_five_laps(toy_dict):
+    """Long on-windows amplify timing errors ~4x per pulse, so the schedule must keep full
+    precision (0.1 µs rounding once turned a 6.3 m/s run into 5.3 m/s)."""
+    for c in toy_dict["coils"]:
+        c["on_x_mm"] = -784.4
+    pos = Simulator(config.load(toy_dict), TAB).run()
+    sched = derive_schedule(toy_dict, tables=TAB)
+    res = Simulator(with_schedule(toy_dict, sched), TAB).run()
+    assert res.summary["v_end"] == pytest.approx(pos.summary["v_end"], rel=1e-4)

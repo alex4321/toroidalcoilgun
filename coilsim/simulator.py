@@ -153,6 +153,10 @@ class Simulator:
         for k, c in enumerate(self.coils):
             if states[k] != IDLE and dy[2 + k] != 0:
                 dt = min(dt, r.di_frac * i_ref / c.resistance / abs(dy[2 + k]))
+            if states[k] == DECAY and dy[2 + k] < 0:
+                # land just past the zero crossing, so the diode cut-off happens at the same point
+                # whatever the step history (an open-loop schedule amplifies such differences)
+                dt = min(dt, 1.001 * y[2 + k] / -dy[2 + k])
         el = self.cfg.electronics
         dt = min(dt, el.r_int * el.c_bus)          # keep the bus RC explicit-stable
         return max(dt, r.dt_min_s)

@@ -1,6 +1,6 @@
 {
   "name": "toy2_long",
-  "_comment": "Variant of toy2: each coil switches on just after the ball passes the previous coil's centre (on_x = -(pitch - 1 mm) = -784.4 mm) and off 3 mm before its own centre, so one coil is on almost all the time. Runs in position mode (ideal sensors): a pre-coded time schedule is unstable with such long windows, its timing error grows ~4x per pulse.",
+  "_comment": "Variant of toy2: each coil switches on just after the ball passes the previous coil's centre (on_x = -(pitch - 1 mm) = -784.4 mm) and off 3 mm before its own centre, so one coil is on almost all the time.",
   "coil_types": [
     {
       "name": "short",
@@ -57,6 +57,29 @@
     "viz_dt_s": 0.02
   },
   "controller": {
-    "mode": "position"
+    "mode": "schedule",
+    "schedule": [
+      {"t_ms": 0.0, "on": [1]},
+      {"t_ms": 20.329810887316278, "on": []},
+      {"t_ms": 22.356232033009725, "on": [2]},
+      {"t_ms": 404.49096772075376, "on": []},
+      {"t_ms": 405.8534907627233, "on": [1]},
+      {"t_ms": 672.8311578689, "on": []},
+      {"t_ms": 673.9102074409036, "on": [2]},
+      {"t_ms": 891.9651215285295, "on": []},
+      {"t_ms": 892.899431491493, "on": [1]},
+      {"t_ms": 1082.4450180275185, "on": []},
+      {"t_ms": 1083.3130821873192, "on": [2]},
+      {"t_ms": 1253.602568944706, "on": []},
+      {"t_ms": 1254.3777488150472, "on": [1]},
+      {"t_ms": 1410.5890458103565, "on": []},
+      {"t_ms": 1411.3211344280144, "on": [2]},
+      {"t_ms": 1556.7217864667819, "on": []},
+      {"t_ms": 1557.4010532637828, "on": [1]},
+      {"t_ms": 1694.1058068451914, "on": []},
+      {"t_ms": 1694.7650038436866, "on": [2]},
+      {"t_ms": 1824.368425577789, "on": []},
+      {"t_ms": 1824.9873983774905, "on": [1]}
+    ]
   }
 }
