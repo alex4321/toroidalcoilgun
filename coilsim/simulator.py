@@ -34,8 +34,8 @@ class Coil:
     s: float            # centre position on the ring, m
     table: CoilTable
     resistance: float
-    on_x: float         # m
-    off_x: float        # m
+    on_x: float | None  # m, position controller only
+    off_x: float | None
 
 
 @dataclass
@@ -43,6 +43,7 @@ class Event:
     t: float
     kind: str
     text: str
+    coil: int | None = None     # 1-based coil number for on / off / decayed events
 
 
 @dataclass
@@ -59,8 +60,9 @@ class Simulator:
         self.coils = []
         for k, ci in enumerate(cfg.coils):
             ct = cfg.coil_types[ci.type]
+            mm = lambda v: None if v is None else v / 1000  # noqa: E731
             self.coils.append(Coil(f"C{k + 1}", self.ring.s_of_angle(ci.angle_deg), tables[ci.type],
-                                   winding(ct).resistance, ci.on_x_mm / 1000, ci.off_x_mm / 1000))
+                                   winding(ct).resistance, mm(ci.on_x_mm), mm(ci.off_x_mm)))
         self.n = len(self.coils)
         p, t = cfg.projectile, cfg.tube
         self.m = p.mass_kg
@@ -175,8 +177,13 @@ class Simulator:
         outcome = "timeout"
         steps = 0
 
-        def event(kind, text):
-            res.events.append(Event(t, kind, text))
+        def event(kind, text, coil=None):
+            res.events.append(Event(t, kind, text, coil))
+
+        schedule = [(e.t_ms / 1000, set(e.on)) for e in cfg.controller.schedule]
+        by_schedule = cfg.controller.mode == "schedule"
+        sched_i = 0
+        sched_on: set = set()
 
         event("start", f"ball at θ={ring.angle_of_s(y[0]):.1f}°, v={y[1]:.3f} m/s; "
                        f"{self.n} coils, topology {cfg.electronics.topology}, "
@@ -223,20 +230,25 @@ class Simulator:
             if t >= cfg.run.t_max_s:
                 event("timeout", f"t_max reached, v={y[1]:.3f} m/s, {passes} laps")
                 break
-            # controller: position windows
+            # controller: schedule entries (pre-coded timing) or position windows (ideal sensors)
+            if by_schedule:
+                while sched_i < len(schedule) and schedule[sched_i][0] <= t + 1e-12:
+                    sched_on = schedule[sched_i][1]
+                    sched_i += 1
             for k, c in enumerate(self.coils):
                 x = ring.local_x(s, c.s)
-                want = c.on_x <= x < c.off_x
+                want = (k + 1) in sched_on if by_schedule else c.on_x <= x < c.off_x
                 if want and states[k] != ON:
                     states[k] = ON
                     on_since[k] = t
-                    event("on", f"{c.name} on at x={x * 1000:+.1f} mm, v={y[1]:.3f} m/s")
+                    event("on", f"{c.name} on at x={x * 1000:+.1f} mm, v={y[1]:.3f} m/s", k + 1)
                 elif not want and states[k] == ON:
                     states[k] = DECAY
                     off_since[k] = t
                     event("off", f"{c.name} off at x={x * 1000:+.1f} mm, i={y[2 + k]:.2f} A "
-                                 f"(was on {1000 * (t - on_since[k]):.2f} ms)")
-            if all(st == IDLE for st in states) and abs(y[1]) < 1e-3:
+                                 f"(was on {1000 * (t - on_since[k]):.2f} ms)", k + 1)
+            more = by_schedule and sched_i < len(schedule)
+            if all(st == IDLE for st in states) and abs(y[1]) < 1e-3 and not more:
                 outcome = "stalled"
                 event("stalled", "ball at rest with no coil active")
                 break
@@ -246,6 +258,8 @@ class Simulator:
                 busy = any(st != IDLE for st in states)
                 next_log = t + (cfg.run.log_dt_active_s if busy else cfg.run.log_dt_s)
             dt = self.choose_dt(y, dy, states)
+            if more:                                 # land exactly on the next schedule entry
+                dt = min(dt, max(schedule[sched_i][0] - t, 1e-12))
             y = self.rk4(y, dt, states)
             t += dt
             steps += 1
@@ -258,7 +272,7 @@ class Simulator:
                     y[2 + k] = 0.0
                     states[k] = IDLE
                     event("decayed", f"{c.name} current reached 0, {1000 * (t - off_since[k]):.3f} ms "
-                                     f"after switch-off; ball at x={x * 1000:+.1f} mm")
+                                     f"after switch-off; ball at x={x * 1000:+.1f} mm", k + 1)
             # active-coil check: the tables model one coil acting on the ball at a time
             near = [c.name for k, c in enumerate(self.coils)
                     if y[2 + k] > I_EPS and abs(ring.local_x(y[0], c.s)) < c.table.x_reach]

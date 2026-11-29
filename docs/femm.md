@@ -258,7 +258,8 @@ coilsim/                native Python:
   table.py                CoilTable: bilinear in F/i² and λ/i, mirrored half sweep, coenergy
   ring.py, mechanics.py   1D ring geometry; wall load, rolling resistance, air drag
   circuit.py              coil drive for options A / B / C, source with R_int and I_max
-  simulator.py            coupled RK4 loop, position-window controller, lock, checks, ledger
+  simulator.py            coupled RK4 loop, schedule / position controller, lock, checks, ledger
+  schedule.py             derive a schedule from a position run and write it into a config
   logs.py, viz.py         text log, records CSV, summary plot, ring animation
   api.py                  simulate(config, out_dir) — the one entry point
 tests/                  pytest: every module, analytic cases, one real FEMM sweep
@@ -278,8 +279,19 @@ animations. Logging is every 0.1 ms while any coil carries current and every 1 m
 How the pieces described above are implemented today:
 - The ball moving the coil in the FEMM model is done the other way round: the coil (with its
   outer core) moves and the ball stays on the axis, so the axis boundary is never torn.
-- **Controller:** fixed position windows per coil (`on_x_mm` … `off_x_mm` in the coil's local x),
-  i.e. ideal sensors with no speed-dependent advance. No PWM / current limiting yet.
+- **Controller**, `controller` in the config, two modes:
+  - `"schedule"`: pre-coded timing. A list of `{"t_ms": …, "on": [coil numbers]}`. From each
+    time on, exactly the listed coils are on. Every other coil that was on switches off and
+    recuperates (its current decays through the turn-off path). Integration steps land exactly
+    on the entry times.
+  - `"position"`: each coil's window `on_x_mm` … `off_x_mm` in its local x. These act as ideal
+    sensors, with no speed-dependent advance.
+  - `python -m coilsim.schedule configs/<name>.json` runs the position windows and writes their
+    switching times into the config as a schedule. That is how the three configs got theirs.
+    Being open-loop, a schedule replayed against slightly different physics drifts: a small
+    timing error shifts when the ball reaches the next coil, and it compounds pulse by pulse.
+    That is the case for real sensors later.
+  - No PWM / current limiting yet.
 - **Single-coil tables only.** The pair table (section 1b) is not built yet. The active-coil check
   is in place and flags any moment when two coils carry current within reach of the ball.
 - **Energy ledger** uses W = i·λ − W′ from the table. It closes to ≲ 0.05 % on the FEMM tables,

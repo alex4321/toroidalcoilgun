@@ -43,9 +43,24 @@ class CoilType:
 class CoilInstance:
     type: str                       # CoilType.name
     angle_deg: float                # coil centre, from the lock along travel
-    on_x_mm: float                  # switch on when the ball's local x reaches this (x = 0 at coil centre)
-    off_x_mm: float                 # switch off when it reaches this
+    # position controller only: switch on when the ball's local x reaches on_x_mm
+    # (x = 0 at the coil centre, negative = still approaching), off when it reaches off_x_mm
+    on_x_mm: Optional[float] = None
+    off_x_mm: Optional[float] = None
     polarity: int = 1               # winding direction; matters only for neighbour coupling
+
+
+@dataclass
+class ScheduleEntry:
+    t_ms: float                     # from this time on …
+    on: list[int]                   # … exactly these coils (1-based) are on; others recuperate
+
+
+@dataclass
+class Controller:
+    mode: str = "position"          # "position": coil on_x/off_x windows (ideal sensors)
+                                    # "schedule": pre-coded timing, a list of ScheduleEntry
+    schedule: list[ScheduleEntry] = field(default_factory=list)
 
 
 @dataclass
@@ -128,6 +143,7 @@ class Config:
     ring: Ring
     electronics: Electronics
     start: Start
+    controller: Controller = field(default_factory=Controller)
     table: TableSpec = field(default_factory=TableSpec)
     run: RunSpec = field(default_factory=RunSpec)
 
@@ -148,11 +164,24 @@ class Config:
             if oc and (oc.r_in_mm < ct.r_out_mm or oc.r_out_mm <= oc.r_in_mm
                        or oc.length_mm < ct.length_mm):
                 raise ValueError(f"coil type {ct.name}: outer core must enclose the winding")
+        ctl = self.controller
+        if ctl.mode not in ("position", "schedule"):
+            raise ValueError("controller.mode must be 'position' or 'schedule'")
         for k, c in enumerate(self.coils):
             if c.type not in self.coil_types:
                 raise ValueError(f"coil {k + 1}: unknown type {c.type!r}")
-            if c.on_x_mm >= c.off_x_mm:
-                raise ValueError(f"coil {k + 1}: on_x_mm must be before off_x_mm")
+            if ctl.mode == "position" and (c.on_x_mm is None or c.off_x_mm is None
+                                           or c.on_x_mm >= c.off_x_mm):
+                raise ValueError(f"coil {k + 1}: position mode needs on_x_mm < off_x_mm")
+        if ctl.mode == "schedule":
+            if not ctl.schedule:
+                raise ValueError("controller.schedule is empty")
+            times = [e.t_ms for e in ctl.schedule]
+            if times[0] < 0 or any(b <= a for a, b in zip(times, times[1:])):
+                raise ValueError("controller.schedule times must be ≥ 0 and strictly increasing")
+            for e in ctl.schedule:
+                if len(set(e.on)) != len(e.on) or any(not 1 <= k <= len(self.coils) for k in e.on):
+                    raise ValueError(f"controller.schedule at {e.t_ms} ms: bad coil numbers {e.on}")
         if self.ring.exit_after_laps < 1:
             raise ValueError("ring.exit_after_laps must be ≥ 1")
 
@@ -168,6 +197,11 @@ def _coil_type(d: dict) -> CoilType:
     return CoilType(**d)
 
 
+def _controller(d: dict) -> Controller:
+    return Controller(mode=d.get("mode", "position"),
+                      schedule=[ScheduleEntry(**e) for e in d.get("schedule", [])])
+
+
 def from_dict(d: dict) -> Config:
     types = [_coil_type(t) for t in d["coil_types"]]
     cfg = Config(
@@ -179,6 +213,7 @@ def from_dict(d: dict) -> Config:
         ring=Ring(**d["ring"]),
         electronics=Electronics(**d.get("electronics", {})),
         start=Start(**d["start"]),
+        controller=_controller(d.get("controller", {})),
         table=TableSpec(**d.get("table", {})),
         run=RunSpec(**d.get("run", {})),
     )

@@ -56,6 +56,7 @@ When reading Markdown documents with images included or Mermaid diagrams - read 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m pytest
+.venv/bin/python -m coilsim.schedule configs/toy2.json   # rewrite the coil schedule from the position windows
 .venv/bin/python -m coilsim configs/toy2.json     # → runs/toy2/: log.txt, records.csv, summary.json, summary.png, shot_constant.gif, shot_variable.gif
 ```
 
