@@ -13,8 +13,8 @@ circuits, drive electronics, battery and ball mechanics.
 
 ## Current results
 
-Each config runs 5 laps from rest with a 5 g steel ball (1.7 g in `ring16_*`, a 12 g rod in
-`ring8_core_rod*`) and a 22 V bus
+Each config runs 5 laps from rest with a 5 g steel ball (1.7 g in `ring16_cover*`, an 8 g chain
+in `ring16_chain3*`, a 12 g rod in `ring8_core_rod*`) and a 22 V bus (36 V where named)
 (option C drive: energy recovered at turn-off).
 
 | Config | Coils | Ring radius | Exit speed | Time | Efficiency (ball KE / battery) |
@@ -34,10 +34,16 @@ Each config runs 5 laps from rest with a 5 g steel ball (1.7 g in `ring16_*`, a 
 | `ring8_core_rod_lowfric` (same, μ 0.01) | 8 | 125 mm | 16.3 m/s | 0.35 s | 13.42 % |
 | `ring8_core_chain3` (3 balls, ideal rolling contacts) | 8 | 125 mm | 13.9 m/s | 0.45 s | 8.14 % |
 | `ring8_core_chain3_cage` (3 balls + spacers + light cage) | 8 | 125 mm | 10.4 m/s | 0.64 s | 6.05 % |
+| `ring16_chain3_fast` (chain Ø7.5, ferrite, 40 A PWM) | 16 | 125 mm | 36.4 m/s | 0.19 s | 6.20 % |
+| `ring16_chain3_efficient` (chain Ø7.5, ferrite, 40 A PWM) | 16 | 125 mm | 35.1 m/s | 0.20 s | 9.30 % |
+| **`ring16_chain3_36v`** (chain Ø7.5, ferrite, 40 A PWM, **36 V**) | 16 | 125 mm | **41.9 m/s** | 0.15 s | **10.44 %** |
 
-- **The air-core coils tested so far are far too weak** for the 55–85 m/s target: the ball
-  receives 0.05–0.7 W of mechanical power, against the ~50–100 W the design estimates assume.
-  Almost all input energy becomes copper heat.
+- **Best so far: 41.9 m/s at 10.4 % efficiency** (`ring16_chain3_36v`, found by a 768-run grid
+  search). That is a chain of three Ø7.5 mm balls (spacers + light cage), 16 ferrite-shelled
+  coils covering the ring, 40 A PWM, one coil at a time, and a 36 V bus. At speed the limit is
+  how fast each coil's current can build up (L·I/V), so voltage matters as much as current.
+- **The air-core, single-ball coils tested first were far too weak** for the 55–85 m/s target:
+  0.05–0.7 W of mechanical power against the ~50–100 W the design estimates assume.
 - **An outer core (iron, or ferrite, which works as well here) doubles the force at the same
   current**, but the ball's small size limits the gain (`*_core` configs).
 - **Covering the ring with coils helps** (`ring16_cover`).
@@ -134,6 +140,19 @@ changing any parameter, run:
 
 This rewrites the config's schedule in place; `--dry-run` only prints it. Or set
 `"controller": {"mode": "position"}` to switch on positions directly (ideal sensors).
+
+**Grid search.** A sweep spec (see [configs/sweeps/](configs/sweeps/)) names a base config and
+axes of options. Each axis is either a path with plain values (`"electronics.i_limit": [10, 20,
+40]`; `*` means every list element, e.g. `coils.*.off_x_mm`) or a list of linked settings. Every
+combination is one run:
+
+```bash
+.venv/bin/python -m coilsim.sweep configs/sweeps/ring16_chain3.json
+```
+
+It builds the coil tables the runs need in parallel FEMM instances, runs everything in
+parallel (no plots), prints the top results and writes `runs/sweeps/<name>/results.csv` plus
+the winner as a runnable `best.json`.
 
 **From Python.**
 

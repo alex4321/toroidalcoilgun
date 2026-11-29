@@ -383,6 +383,15 @@ only pulls larger than 0.05 N (`CHAIN_TOL`). Smaller ones are friction-level dri
 coasting, the main balls carry the wall friction but the spacers do not, so the rear ball lags
 very slightly.
 
+**Grid search** (`coilsim/sweep.py`). A spec names a base config and axes. An axis is a
+dotted path with plain values, or a list of linked settings with a label; `*` addresses every
+list element. Every combination is expanded into a config. The distinct coil tables are built
+first, deduplicated by table hash, in parallel FEMM instances; then all runs go in parallel
+processes without plots. `constraints` (min/max on result columns, e.g. `bus_min_v`,
+`coupled_frac`) mark runs invalid, and invalid runs rank after all valid ones. Output:
+`results.csv` / `.json`, plus the best valid run as `best.json`. The 768-run ring16_chain3
+sweep took 12 min (12 tables) + 18 min (runs) on 14 workers.
+
 **Parallel FEMM.** Each FEMM instance gets its own IPC port (derived from the process id), so
 independent tables can be built at the same time; five chain tables took ~4 min instead of
 ~15.

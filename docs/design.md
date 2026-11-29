@@ -403,6 +403,44 @@ What this says about the design:
     - Not simulated: a roller-chain style link (balls on pins along their spin axis, link
       plates above and below; needs smaller balls to leave room for the plates).
     - Chains want an earlier switch-off than a single ball: −10 mm instead of −3 mm.
+- **Grid search: chain + 16 covering coils, up to 40 A** (`configs/sweeps/ring16_chain3.json`,
+  768 runs). Setup: `ring16_cover` geometry, a chain of three Ø7.5 mm balls with Ø6.8 mm spacer
+  balls and a light cage. Grid:
+  - 12 coil designs: wire 0.8 / 1.0 / 1.25 mm × winding build 4 / 8 mm × ferrite shell or none;
+  - PWM limit 10 / 20 / 30 / 40 A;
+  - switch-on −20 / −42.6 / −65 / −87 mm (−42.6 mm: one coil at a time; −65 / −87 mm: two
+    overlap);
+  - switch-off −3 … −15 mm.
+
+  A run counts as *valid* only if the bus stays ≥ 18 V and neighbouring coils carry current
+  near the chain together < 15 % of the time; their coupling is not modelled, see femm.md 1b.
+  Results:
+
+  | Config | Coil | Bus | Exit speed | Efficiency | Exit energy | Battery peak |
+  |---|---|---|---|---|---|---|
+  | `ring16_cover` (old, 1 ball, air core, 20 A) | 1.0 mm, 8 mm build | 22 V | 18.6 m/s | 0.54 % | 0.30 J | 8 A |
+  | `ring16_chain3_fast` | 0.8 mm, 4 mm build, ferrite | 22 V | 36.4 m/s | 6.2 % | 5.3 J | 31 A |
+  | `ring16_chain3_efficient` | 1.25 mm, 8 mm build, ferrite | 22 V | 35.1 m/s | 9.3 % | 4.9 J | 21 A |
+  | **`ring16_chain3_36v`** | 1.0 mm, 8 mm build, ferrite | 36 V | **41.9 m/s** | **10.4 %** | 7.0 J | 24 A |
+
+  All three use 40 A and one coil at a time (on −42.6, off −5 … −6 mm). They reach about 2×
+  the speed, 20× the efficiency and 20× the exit energy of the old single-ball ring.
+  - **What limits at speed is how fast the current builds.** A coil needs about L·I/V to reach
+    its current, ~0.8 ms for the 245-turn coil at 40 A and 22 V. At 35 m/s the chain passes a
+    coil in ~1.2 ms. So at 22 V the many-turn coil stops gaining above 30 A, and the low-turn
+    designs win. At 36 V (a 10S pack, still extra-low voltage) the many-turn coil wins: 33 →
+    41.9 m/s. The low-turn designs gain only ~1.5 m/s from 36 V. Even at 36 V, the current in
+    the last lap reaches only ~35 A before switch-off, so the next step up is voltage again.
+  - **Ferrite shells help every design** (+2–3 m/s, +2–3 points of efficiency).
+  - **Thin builds with thick wire lose badly** (84–117 turns: 18–25 m/s): too few ampere-turns
+    at 40 A. Thick builds with thin wire cannot reach 30–40 A at 22 V (0.84–0.94 Ω).
+  - **Two coils at a time** reached up to 41 m/s at 22 V in the model, but not credibly. The
+    battery's 40 A limit drains the bus to ~6 V, and neighbouring coils overlap 50–85 % of the
+    time, where their coupling is unmodelled. Running two coils together needs the pair table
+    first.
+  - **Timing barely matters near the optimum.** A finer sweep of switch-on (−30 … −48 mm) and
+    switch-off (−1 … −7 mm) moved results by ±1 m/s.
+  - No run exceeded a rating, and the cage was never pulled apart.
 - **Timing must come from sensors on the real device.** A pre-coded time schedule reproduces
   a run exactly, but it is brittle. With long windows a timing error grows ~4× per pulse, and a
   0.1 V lower battery took one run from 6.3 to 1.7 m/s. See [electronics.md](electronics.md),

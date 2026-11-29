@@ -1,0 +1,153 @@
+{
+  "name": "ring16_chain3",
+  "_comment": "16 covering coils, chain of 3 Ø7.5 mm balls + spacers + light cage. Coil design × PWM current × switch-on (−42.6 mm: one coil at a time; −65 / −87 mm: two overlap) × switch-off.",
+  "base": "configs/ring16_chain3.json",
+  "objective": "v_end",
+  "constraints": {
+    "bus_min_v": {
+      "min": 18.0
+    },
+    "coupled_frac": {
+      "max": 0.15
+    }
+  },
+  "grid": {
+    "coil": [
+      {
+        "label": "0.8 mm wire, 4 mm build",
+        "coil_types.0.wire.d_cu_mm": 0.8,
+        "coil_types.0.wire.d_ins_mm": 0.86,
+        "coil_types.0.r_out_mm": 10.2,
+        "coil_types.0.length_mm": 41.6,
+        "coil_types.0.outer_core": null
+      },
+      {
+        "label": "0.8 mm wire, 4 mm build, ferrite",
+        "coil_types.0.wire.d_cu_mm": 0.8,
+        "coil_types.0.wire.d_ins_mm": 0.86,
+        "coil_types.0.r_out_mm": 10.2,
+        "coil_types.0.length_mm": 37.6,
+        "coil_types.0.outer_core": {
+          "material": "Soft magnetic ferrite (Fe-Ni-Zn-V)",
+          "r_in_mm": 10.2,
+          "r_out_mm": 12.2,
+          "length_mm": 41.6,
+          "cap_mm": 2.0
+        }
+      },
+      {
+        "label": "0.8 mm wire, 8 mm build",
+        "coil_types.0.wire.d_cu_mm": 0.8,
+        "coil_types.0.wire.d_ins_mm": 0.86,
+        "coil_types.0.r_out_mm": 14.2,
+        "coil_types.0.length_mm": 41.6,
+        "coil_types.0.outer_core": null
+      },
+      {
+        "label": "0.8 mm wire, 8 mm build, ferrite",
+        "coil_types.0.wire.d_cu_mm": 0.8,
+        "coil_types.0.wire.d_ins_mm": 0.86,
+        "coil_types.0.r_out_mm": 14.2,
+        "coil_types.0.length_mm": 37.6,
+        "coil_types.0.outer_core": {
+          "material": "Soft magnetic ferrite (Fe-Ni-Zn-V)",
+          "r_in_mm": 14.2,
+          "r_out_mm": 16.2,
+          "length_mm": 41.6,
+          "cap_mm": 2.0
+        }
+      },
+      {
+        "label": "1.0 mm wire, 4 mm build",
+        "coil_types.0.wire.d_cu_mm": 1.0,
+        "coil_types.0.wire.d_ins_mm": 1.06,
+        "coil_types.0.r_out_mm": 10.2,
+        "coil_types.0.length_mm": 41.6,
+        "coil_types.0.outer_core": null
+      },
+      {
+        "label": "1.0 mm wire, 4 mm build, ferrite",
+        "coil_types.0.wire.d_cu_mm": 1.0,
+        "coil_types.0.wire.d_ins_mm": 1.06,
+        "coil_types.0.r_out_mm": 10.2,
+        "coil_types.0.length_mm": 37.6,
+        "coil_types.0.outer_core": {
+          "material": "Soft magnetic ferrite (Fe-Ni-Zn-V)",
+          "r_in_mm": 10.2,
+          "r_out_mm": 12.2,
+          "length_mm": 41.6,
+          "cap_mm": 2.0
+        }
+      },
+      {
+        "label": "1.0 mm wire, 8 mm build",
+        "coil_types.0.wire.d_cu_mm": 1.0,
+        "coil_types.0.wire.d_ins_mm": 1.06,
+        "coil_types.0.r_out_mm": 14.2,
+        "coil_types.0.length_mm": 41.6,
+        "coil_types.0.outer_core": null
+      },
+      {
+        "label": "1.0 mm wire, 8 mm build, ferrite",
+        "coil_types.0.wire.d_cu_mm": 1.0,
+        "coil_types.0.wire.d_ins_mm": 1.06,
+        "coil_types.0.r_out_mm": 14.2,
+        "coil_types.0.length_mm": 37.6,
+        "coil_types.0.outer_core": {
+          "material": "Soft magnetic ferrite (Fe-Ni-Zn-V)",
+          "r_in_mm": 14.2,
+          "r_out_mm": 16.2,
+          "length_mm": 41.6,
+          "cap_mm": 2.0
+        }
+      },
+      {
+        "label": "1.25 mm wire, 4 mm build",
+        "coil_types.0.wire.d_cu_mm": 1.25,
+        "coil_types.0.wire.d_ins_mm": 1.32,
+        "coil_types.0.r_out_mm": 10.2,
+        "coil_types.0.length_mm": 41.6,
+        "coil_types.0.outer_core": null
+      },
+      {
+        "label": "1.25 mm wire, 4 mm build, ferrite",
+        "coil_types.0.wire.d_cu_mm": 1.25,
+        "coil_types.0.wire.d_ins_mm": 1.32,
+        "coil_types.0.r_out_mm": 10.2,
+        "coil_types.0.length_mm": 37.6,
+        "coil_types.0.outer_core": {
+          "material": "Soft magnetic ferrite (Fe-Ni-Zn-V)",
+          "r_in_mm": 10.2,
+          "r_out_mm": 12.2,
+          "length_mm": 41.6,
+          "cap_mm": 2.0
+        }
+      },
+      {
+        "label": "1.25 mm wire, 8 mm build",
+        "coil_types.0.wire.d_cu_mm": 1.25,
+        "coil_types.0.wire.d_ins_mm": 1.32,
+        "coil_types.0.r_out_mm": 14.2,
+        "coil_types.0.length_mm": 41.6,
+        "coil_types.0.outer_core": null
+      },
+      {
+        "label": "1.25 mm wire, 8 mm build, ferrite",
+        "coil_types.0.wire.d_cu_mm": 1.25,
+        "coil_types.0.wire.d_ins_mm": 1.32,
+        "coil_types.0.r_out_mm": 14.2,
+        "coil_types.0.length_mm": 37.6,
+        "coil_types.0.outer_core": {
+          "material": "Soft magnetic ferrite (Fe-Ni-Zn-V)",
+          "r_in_mm": 14.2,
+          "r_out_mm": 16.2,
+          "length_mm": 41.6,
+          "cap_mm": 2.0
+        }
+      }
+    ],
+    "electronics.i_limit": [10.0, 20.0, 30.0, 40.0],
+    "coils.*.on_x_mm": [-20.0, -42.6, -65.0, -87.0],
+    "coils.*.off_x_mm": [-3.0, -6.0, -10.0, -15.0]
+  }
+}

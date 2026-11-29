@@ -382,6 +382,13 @@ From the example coil (2.85 Ω, 2.7 mH, 468 turns of 0.5 mm copper) on a 22 V bu
   (22.9 V peak in the runs); B ≈ V_bus + V_z + V_D ≈ 52.7 V → a 60–80 V part, as above.
 - **Switch delay** of ~1 µs is negligible. 100 µs makes the PWM current overshoot its band by
   more than 0.1 A.
+- **At high current, bus voltage sets the speed limit** (grid search, design.md). A coil needs
+  t ≈ L·I/V to build its current. At 40 A and 22 V that is ~0.8 ms for a 245-turn coil, while the
+  projectile passes a coil in ~1.2 ms at 35 m/s. Going 22 → 36 V (10S, still below the ~60 V DC
+  extra-low-voltage limit) took the best design from 33 to 41.9 m/s. The battery peak stays
+  moderate (~24 A at 36 V with PWM at 40 A, one coil at a time). Running two coils at once at
+  40 A each exceeded a 40 A battery limit and dragged the 10 mF bus down to ~6 V, so a design
+  with overlapping coils needs a stronger source or a much larger buffer.
 - **Coil heating.** The example coil holds ~57 g of copper, ~22 J/K. Short pulses warm it by
   ~0.1–0.3 °C per shot; a coil held on for ~1 s (the `*_long` runs) by ~8 °C. The resistance
   follows at +0.39 %/°C. Matters for repeated fire, and for aluminium wire (1.6× the
