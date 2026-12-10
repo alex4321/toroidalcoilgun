@@ -71,4 +71,18 @@ Thumbs.db
 
 # Simulator outputs (regenerated): FEMM table cache and shot runs
 data/
-runs/
+# runs/: whitelist of small result snapshots; heavy per-step outputs
+# (records.csv, log.txt, GIFs) stay ignored -- rerun the config to get them
+runs/**
+!runs/**/
+!runs/**/summary.json
+!runs/**/summary.png
+!runs/**/pulses.csv
+!runs/**/results.*
+!runs/**/best.json
+!runs/**/sweep.log
+!runs/**/*.md
+!runs/**/table*.txt
+!runs/**/*_1s.json
+!runs/**/stage3s.json
+!runs/**/homing.json

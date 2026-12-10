@@ -108,7 +108,7 @@ Details and the reasoning are in [docs/design.md](docs/design.md) ("Simulation R
 | [`tests/`](tests/) | pytest suite |
 | `data/tables/` | Cache of FEMM coil tables (generated, not tracked) |
 | [`scripts/`](scripts/) | Study scripts: `timing_long_shots.py` (3 s re-runs of a sweep's best timings), `gravity_twins.py` (horizontal vs vertical ring), `homing_study.py`, `effects_compare.py` (every config under the eddy / 52100 / air-column physics), `build_tables.py` (pre-build the FEMM tables, any material, with AC tables) |
-| `runs/` | Simulation outputs (generated; selected snapshots force-added: summaries, plots, pulse timings, sweep results) |
+| `runs/` | Simulation outputs (generated; small snapshots whitelisted in `.gitignore`: summaries, plots, pulse timings, sweep results) |
 
 ## Setup
 

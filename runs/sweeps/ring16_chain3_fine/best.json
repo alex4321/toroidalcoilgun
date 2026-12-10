@@ -1,0 +1,111 @@
+{
+  "name": "ring16_chain3_fine_best",
+  "_comment": "Best of the sweep ring16_chain3_fine by v_end: coil = 0.8 mm wire, 4 mm build, ferrite; electronics.i_limit = 40; coils.*.on_x_mm = -48; coils.*.off_x_mm = -7",
+  "coil_types": [
+    {
+      "name": "c16",
+      "r_in_mm": 6.2,
+      "r_out_mm": 10.2,
+      "length_mm": 37.6,
+      "wire": {
+        "d_cu_mm": 0.8,
+        "d_ins_mm": 0.86,
+        "material": "copper"
+      },
+      "outer_core": {
+        "material": "Soft magnetic ferrite (Fe-Ni-Zn-V)",
+        "r_in_mm": 10.2,
+        "r_out_mm": 12.2,
+        "length_mm": 41.6,
+        "cap_mm": 2.0
+      }
+    }
+  ],
+  "coils": [
+    {"type": "c16", "angle_deg": 30, "on_x_mm": -48.0, "off_x_mm": -7.0},
+    {"type": "c16", "angle_deg": 50, "on_x_mm": -48.0, "off_x_mm": -7.0},
+    {"type": "c16", "angle_deg": 70, "on_x_mm": -48.0, "off_x_mm": -7.0},
+    {"type": "c16", "angle_deg": 90, "on_x_mm": -48.0, "off_x_mm": -7.0},
+    {"type": "c16", "angle_deg": 110, "on_x_mm": -48.0, "off_x_mm": -7.0},
+    {"type": "c16", "angle_deg": 130, "on_x_mm": -48.0, "off_x_mm": -7.0},
+    {"type": "c16", "angle_deg": 150, "on_x_mm": -48.0, "off_x_mm": -7.0},
+    {"type": "c16", "angle_deg": 170, "on_x_mm": -48.0, "off_x_mm": -7.0},
+    {"type": "c16", "angle_deg": 190, "on_x_mm": -48.0, "off_x_mm": -7.0},
+    {"type": "c16", "angle_deg": 210, "on_x_mm": -48.0, "off_x_mm": -7.0},
+    {"type": "c16", "angle_deg": 230, "on_x_mm": -48.0, "off_x_mm": -7.0},
+    {"type": "c16", "angle_deg": 250, "on_x_mm": -48.0, "off_x_mm": -7.0},
+    {"type": "c16", "angle_deg": 270, "on_x_mm": -48.0, "off_x_mm": -7.0},
+    {"type": "c16", "angle_deg": 290, "on_x_mm": -48.0, "off_x_mm": -7.0},
+    {"type": "c16", "angle_deg": 310, "on_x_mm": -48.0, "off_x_mm": -7.0},
+    {"type": "c16", "angle_deg": 330, "on_x_mm": -48.0, "off_x_mm": -7.0}
+  ],
+  "projectile": {
+    "radius_mm": 3.75,
+    "material": "1018 Steel (hot rolled)",
+    "count": 3,
+    "gap_mm": 0.05,
+    "spacer_radius_mm": 3.4,
+    "c_rr_contact": 0.002,
+    "contact": "cage",
+    "mu_cage": 0.15,
+    "cage_mass_g": 0.2
+  },
+  "tube": {
+    "inner_radius_mm": 4.0,
+    "outer_radius_mm": 5.0,
+    "coil_clearance_mm": 0.2,
+    "c_rr": 0.003,
+    "drag_cd": 0.5
+  },
+  "ring": {
+    "radius_m": 0.125,
+    "exit_after_laps": 5
+  },
+  "electronics": {
+    "topology": "C",
+    "v_oc": 22.0,
+    "r_int": 0.06,
+    "i_max": 40.0,
+    "i_sink_max": 0.0,
+    "capacity_ah": 6.0,
+    "v_oc_empty": 18.0,
+    "c_bus": 0.01,
+    "bus_clamp": {
+      "type": "brake",
+      "v_on": 27.0,
+      "v_off": 25.0,
+      "r": 2.0
+    },
+    "r_on": 0.01,
+    "v_diode": 0.7,
+    "r_diode": 0.02,
+    "v_clamp": 30.0,
+    "switch_delay_s": 1e-06,
+    "i_limit": 40.0,
+    "i_band": 0.5,
+    "ratings": {
+      "coil_current_a": 45.0,
+      "source_current_a": 40.0,
+      "bus_voltage_v": 30.0,
+      "switch_voltage_v": 40.0,
+      "coil_temp_c": 100.0
+    }
+  },
+  "start": {
+    "angle_deg": 18,
+    "v": 0.0
+  },
+  "table": {
+    "x_step_mm": 1.0,
+    "n_currents": 9,
+    "i_max": 45.0
+  },
+  "run": {
+    "t_max_s": 20.0,
+    "log_dt_s": 0.001,
+    "viz_dt_s": 0.02
+  },
+  "controller": {
+    "mode": "position"
+  }
+}

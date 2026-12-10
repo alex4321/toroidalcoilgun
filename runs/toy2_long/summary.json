@@ -1,0 +1,263 @@
+{
+ "name": "toy2_long",
+ "outcome": "exit",
+ "t_end_s": 1.9518854818688929,
+ "steps": 38796,
+ "laps": 5,
+ "v_end": 6.066588403367416,
+ "v_max": 6.0962843053231595,
+ "ke_end_J": 0.12971993229064607,
+ "ke_translational_J": 0.09265709449331862,
+ "energy_J": {
+  "source": 313.92216470500904,
+  "source_r_int": 6.326130513047105,
+  "coil_joule": 305.26232698680394,
+  "switch": 2.1092433473003647,
+  "diode_clamp": 0.030416831650917096,
+  "bus_clamp": 0.0,
+  "friction": 0.009214999876588524,
+  "drag": 0.004068512906024769,
+  "clip": 6.3512053398598975e-09,
+  "cap": -0.021072527539334862,
+  "w_mag": 0.07146404481270346,
+  "mech_work": 0.1430034450736241
+ },
+ "efficiency": 0.0002951594532370404,
+ "ledger_error_max": 0.00024404150504678729,
+ "flag_time_s": 0.0,
+ "coil_on_fraction": 0.9948623698659358,
+ "peaks": {
+  "coil_current_a": 7.49970488533133,
+  "source_current_a": 7.4997028127262055,
+  "source_sink_a": 3.563914531274944,
+  "bus_voltage_v": 22.213834871876497,
+  "bus_voltage_min_v": 21.550017831236428,
+  "switch_voltage_v": 22.913834871876496,
+  "coil_temp_c": 27.70110326586392,
+  "clamp_power_w": 0.0
+ },
+ "ratings_exceeded": {},
+ "pwm_chops": 0,
+ "brake_activations": 0,
+ "coil_temp_end_c": [
+  26.137909978101764,
+  27.70110326586392
+ ],
+ "charge_drawn_c": 14.269189304773203,
+ "v_oc_end": 22.0,
+ "config": {
+  "name": "toy2_long",
+  "coil_types": {
+   "short": {
+    "name": "short",
+    "r_in_mm": 7.5,
+    "r_out_mm": 15.0,
+    "length_mm": 20.0,
+    "wire": {
+     "d_cu_mm": 0.5,
+     "d_ins_mm": 0.55,
+     "material": "copper",
+     "resistivity": 1.72e-08,
+     "temp_coeff": 0.00393,
+     "density": 8960.0,
+     "specific_heat": 385.0
+    },
+    "outer_core": null
+   }
+  },
+  "coils": [
+   {
+    "type": "short",
+    "angle_deg": 90,
+    "on_x_mm": -784.4,
+    "off_x_mm": -3,
+    "polarity": 1
+   },
+   {
+    "type": "short",
+    "angle_deg": 270,
+    "on_x_mm": -784.4,
+    "off_x_mm": -3,
+    "polarity": 1
+   }
+  ],
+  "projectile": {
+   "radius_mm": 5.35,
+   "material": "1018 Steel (hot rolled)",
+   "mass_g": null,
+   "rolling": true
+  },
+  "tube": {
+   "inner_radius_mm": 5.55,
+   "outer_radius_mm": 7.05,
+   "coil_clearance_mm": 0.2,
+   "c_rr": 0.003,
+   "drag_cd": 0.5,
+   "air_density": 1.2
+  },
+  "ring": {
+   "radius_m": 0.25,
+   "exit_after_laps": 5,
+   "gravity": 9.81
+  },
+  "electronics": {
+   "topology": "C",
+   "v_oc": 22.0,
+   "r_int": 0.06,
+   "i_max": 40.0,
+   "i_sink_max": null,
+   "capacity_ah": null,
+   "v_oc_empty": null,
+   "c_bus": 0.0022,
+   "bus_clamp": null,
+   "r_on": 0.01,
+   "v_diode": 0.7,
+   "r_diode": 0.0,
+   "v_clamp": 30.0,
+   "switch_delay_s": 0.0,
+   "i_limit": null,
+   "i_band": 0.2,
+   "ratings": {
+    "coil_current_a": null,
+    "source_current_a": null,
+    "bus_voltage_v": null,
+    "switch_voltage_v": null,
+    "coil_temp_c": null
+   }
+  },
+  "start": {
+   "angle_deg": 86,
+   "v": 0.0,
+   "coil_temp_c": 20.0
+  },
+  "controller": {
+   "mode": "schedule",
+   "schedule": [
+    {
+     "t_ms": 0.0,
+     "on": [
+      1
+     ]
+    },
+    {
+     "t_ms": 20.7239243440333,
+     "on": []
+    },
+    {
+     "t_ms": 22.74798129431533,
+     "on": [
+      2
+     ]
+    },
+    {
+     "t_ms": 415.47347110504796,
+     "on": []
+    },
+    {
+     "t_ms": 416.882893837898,
+     "on": [
+      1
+     ]
+    },
+    {
+     "t_ms": 692.7267061481206,
+     "on": []
+    },
+    {
+     "t_ms": 693.8332219646256,
+     "on": [
+      2
+     ]
+    },
+    {
+     "t_ms": 919.2043447478753,
+     "on": []
+    },
+    {
+     "t_ms": 920.1998311215561,
+     "on": [
+      1
+     ]
+    },
+    {
+     "t_ms": 1116.4114508057949,
+     "on": []
+    },
+    {
+     "t_ms": 1117.2860907334646,
+     "on": [
+      2
+     ]
+    },
+    {
+     "t_ms": 1293.7261584740859,
+     "on": []
+    },
+    {
+     "t_ms": 1294.5373349747092,
+     "on": [
+      1
+     ]
+    },
+    {
+     "t_ms": 1456.6687498789613,
+     "on": []
+    },
+    {
+     "t_ms": 1457.4330757115652,
+     "on": [
+      2
+     ]
+    },
+    {
+     "t_ms": 1608.445075322977,
+     "on": []
+    },
+    {
+     "t_ms": 1609.1628043926862,
+     "on": [
+      1
+     ]
+    },
+    {
+     "t_ms": 1751.3026336199064,
+     "on": []
+    },
+    {
+     "t_ms": 1751.979274002722,
+     "on": [
+      2
+     ]
+    },
+    {
+     "t_ms": 1886.807537915936,
+     "on": []
+    },
+    {
+     "t_ms": 1887.4556099990887,
+     "on": [
+      1
+     ]
+    }
+   ]
+  },
+  "table": {
+   "x_step_mm": 1.0,
+   "x_max_mm": null,
+   "n_currents": 6,
+   "i_max": null
+  },
+  "run": {
+   "t_max_s": 20.0,
+   "log_dt_s": 0.001,
+   "log_dt_active_s": 0.0001,
+   "ds_max_mm": 0.2,
+   "dt_max_s": 0.0002,
+   "dt_min_s": 2e-07,
+   "di_frac": 0.01,
+   "viz_const_dt_s": 0.005,
+   "viz_dt_s": 0.02,
+   "viz_dt_active_s": 0.001
+  }
+ }
+}
