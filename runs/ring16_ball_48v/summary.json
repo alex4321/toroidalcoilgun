@@ -65,6 +65,24 @@
  "v_oc_end": 47.986843920861425,
  "chain_min_contact_N": null,
  "chain_tension_time_s": 0.0,
+ "contact": {
+  "load_per_ball_N": 127.58756949020292,
+  "p_max_mpa": 127.156871172031,
+  "wall_strength_mpa": 100.0,
+  "over_strength": true,
+  "ball_passes": 325
+ },
+ "skid": {
+  "grip_needed_max": 15.096385370300224,
+  "mu_grip": 0.3,
+  "skid_time_s": 0.024056737608421645,
+  "impulse_bound_J": 0.03913139172028477
+ },
+ "table_range": {
+  "i_top_a": 45.0,
+  "exceeded_at_s": null
+ },
+ "envelope_warnings": [],
  "config": {
   "name": "ring16_ball_48v",
   "coil_types": {
@@ -228,7 +246,11 @@
    "c_rr": 0.003,
    "mu_slide": 0.1,
    "drag_cd": 0.5,
-   "air_density": 1.2
+   "air_density": 1.2,
+   "wall_e_gpa": 3.0,
+   "wall_poisson": 0.35,
+   "wall_strength_mpa": 100.0,
+   "mu_grip": 0.3
   },
   "ring": {
    "radius_m": 0.125,
