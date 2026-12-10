@@ -6,7 +6,7 @@ import os
 from dataclasses import dataclass, field
 
 from . import config as config_mod
-from .femm_tables import DEFAULT_CACHE, get_pair_table, get_table
+from .femm_tables import DEFAULT_CACHE, get_eddy_table, get_pair_table, get_table
 from .logs import format_event, format_record, write_pulses_log, write_records_csv
 from .ring import ball_offset, coil_fit, common_pitch
 from .simulator import Simulator
@@ -25,7 +25,7 @@ class ShotResult:
 
 
 def simulate(cfg, out_dir: str | None = None, *, visualize: bool = True,
-             tables: dict[str, CoilTable] | None = None, pair_tables=None,
+             tables: dict[str, CoilTable] | None = None, pair_tables=None, eddy_tables=None,
              cache_dir: str = DEFAULT_CACHE,
              frames_dir: str | None = None, verbose: bool = True) -> ShotResult:
     """Run one shot.
@@ -83,7 +83,10 @@ def simulate(cfg, out_dir: str | None = None, *, visualize: bool = True,
                         f"(chain far) {pair_tables[name].eval(pair_tables[name].x0, 10, 10)[3][0][1] * 1e3:.3f} mH")
                 setup.append(line)
                 say(line)
-    res = Simulator(cfg, tables, pair_tables).run()
+    if eddy_tables is None and cfg.projectile.eddy_currents:
+        eddy_tables = {name: get_eddy_table(cfg, cfg.coil_types[name], cache_dir, log=say)
+                       for name in {c.type for c in cfg.coils}}
+    res = Simulator(cfg, tables, pair_tables, eddy_tables).run()
     s = res.summary
     say(f"{cfg.name}: {s['outcome']} after {s['t_end_s']:.3f} s, {s['laps']} laps, "
         f"v_end={s['v_end']:.3f} m/s, efficiency={100 * (s['efficiency'] or 0):.2f} %, "
@@ -91,7 +94,8 @@ def simulate(cfg, out_dir: str | None = None, *, visualize: bool = True,
         + (f"pair-modelled {100 * s['pair_time_s'] / s['t_end_s']:.0f} %, "
            if s["t_end_s"] and pair_tables else "")
         + f"uncovered coupling {100 * s['flag_time_s'] / s['t_end_s'] if s['t_end_s'] else 0:.0f} %, "
-        f"ledger error ≤ {100 * s['ledger_error_max']:.3f} %, {s['steps']} steps")
+        f"ledger error ≤ {100 * s['ledger_error_max']:.3f} % (pair-model switches booked: "
+        f"{s['energy_J']['model_switch']:.3g} J), {s['steps']} steps")
     pk = s["peaks"]
     stress = (f"{cfg.name} peaks: coil {pk['coil_current_a']:.2f} A, "
               f"source {pk['source_current_a']:.2f} A out / {pk['source_sink_a']:.2f} A back, "
@@ -104,6 +108,27 @@ def simulate(cfg, out_dir: str | None = None, *, visualize: bool = True,
                  if s["ratings_exceeded"] else ""))
     setup.append(stress)
     say(stress)
+    checks = []
+    ct = s["contact"]
+    if ct:
+        checks.append(f"wall load {ct['load_per_ball_N']:.1f} N per ball at v_max → peak "
+                      f"pressure {ct['p_max_mpa']:.0f} MPa (wall strength "
+                      f"{ct['wall_strength_mpa']:g} MPa{', EXCEEDED' if ct['over_strength'] else ''}),"
+                      f" {ct['ball_passes']} ball passes")
+    sk = s["skid"]
+    if cfg.projectile.rolling:
+        checks.append(f"rolling grip needed up to μ {sk['grip_needed_max']:.3g} (available "
+                      f"{sk['mu_grip']:g}; skidding {sk['skid_time_s'] * 1000:.1f} ms), skid loss "
+                      f"≤ {sk['impulse_bound_J']:.3g} J")
+    if s["table_range"]["exceeded_at_s"] is not None:
+        checks.append(f"TABLE RANGE EXCEEDED at {s['table_range']['exceeded_at_s']:.4f} s "
+                      f"(table top {s['table_range']['i_top_a']:.2f} A)")
+    if s["envelope_warnings"]:
+        checks.append("OUTSIDE THE DESIGN ENVELOPE: " + "; ".join(s["envelope_warnings"]))
+    if checks:
+        line = f"{cfg.name} checks: " + "; ".join(checks)
+        setup.append(line)
+        say(line)
 
     # merged log: records and events in time order
     n = cfg.ring.exit_after_laps

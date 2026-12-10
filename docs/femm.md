@@ -147,7 +147,7 @@ flowchart LR
     W -- table missing --> B[FEMM: table builder<br/>MicroPython]
     B --> T[(tables per coil type<br/>single: F,λ of x,i<br/>pair: F,λ₁,λ₂ of x,i₁,i₂)]
     T --> W
-    W --> S[Simulator<br/>Python + numpy/scipy]
+    W --> S[Simulator<br/>Python + numpy]
     S --> O[(time series + flags:<br/>s, v, i_k, V_k, F, V_bus, losses)]
     O --> N[Visualization: plots, ring animation]
     O -. chosen instants .-> R[FEMM: snapshot renderer<br/>MicroPython]
@@ -272,9 +272,10 @@ State: arc position s, speed v, and for each coil its flux linkage λ_k, plus V_
   - force on the ball, and which pair it came from;
   - V_bus;
   - the cumulative losses and the energy-ledger error;
-  - check flags (active-coil violations, table range exceeded).
-- Plots and animation of the ring (ball position, which coils are on) in `notebooks/`, from the
-  time series. This is cheap and works for every frame.
+  - check flags (active-coil violations, table range exceeded — a `range` event and
+    `summary.table_range`).
+- Plots and animation of the ring (ball position, which coils are on) in `coilsim/viz.py` and
+  `coilsim/animation.py`, from the time series. This is cheap and works for every frame.
 - Field images: only for a few chosen instants. Rebuild the axisymmetric model at that x and
   current, then save the density plot with `mo_showdensityplot` and `mo_savebitmap`. Not "every
   N steps" of the full run.
@@ -283,7 +284,7 @@ State: arc position s, speed v, and for each coil its flux linkage λ_k, plus V_
 
 | Gap | Effect | Plan |
 |---|---|---|
-| Eddy currents in the steel ball | drag and heating, more at high speed | estimate with a time-harmonic FEMM run at the equivalent pass frequency; later add a velocity-dependent drag term |
+| Eddy currents in the steel ball | drag and heating, more at high speed | **estimated** (2026-12-10): AC FEMM tables (`coil_table.py` with `freqs`, `femm_tables.get_eddy_table`), applied at the equivalent frequency of the ball's field change (`coilsim/eddy.py`, `projectile.eddy_currents`) |
 | Eddy currents in the outer core | slower turn-off | avoid by design (ferrite, slit); a time-harmonic check if needed |
 | Hysteresis / remanence | residual pull-back | soft materials; bench test |
 | Ring curvature, off-axis ball | small force error | the planar side study gives the bound |
@@ -367,7 +368,9 @@ How the pieces described above are implemented today:
   active-coil check flags any coupling the model in use does not cover.
 - **Energy ledger** uses W = i·λ − W′ from the table. It closes to ≲ 0.05 % on the FEMM tables,
   which also confirms that FEMM's stress-tensor force agrees with its flux linkage.
-- Not yet: field snapshots, ball eddy currents, skid after pulses, air column.
+- Ball eddy currents (estimate, `projectile.eddy_currents`) and the sealed-ring air column
+  (`tube.air_model: "column"`) exist since 2026-12-10, both off by default.
+- Not yet: field snapshots, skid after pulses (only a bound, `summary.skid`).
 
 ### Electronics model
 
@@ -462,7 +465,7 @@ wire → 468 turns, 2.85 Ω. FEMM gives L = 2.66 mH with the ball far away (Whee
 3.25 mH with the ball centred. The other settings: 22 V bus, option C, 5 g steel ball starting at rest,
 on/off at x = −25 / −3 mm, exit after 5 laps.
 
-| Config | Ring | Coils | Pulses | Exit speed | Time | Efficiency (KE / source) |
+| Config | Ring | Coils | Pulses | Ring speed at lock | Time | Efficiency (KE / source) |
 |---|---|---|---|---|---|---|
 | `toy2` | R = 0.25 m | 2 | 10 | 5.8 m/s | 1.98 s | 0.9 % |
 | `ring4` | R = 0.25 m | 4 | 20 | 7.9 m/s | 1.55 s | 1.2 % |
@@ -480,7 +483,7 @@ What they show (sensible, not optimised):
 previous coil and stays on until 3 mm before its own centre, so a coil is on ~96–99 % of the
 time (vs 4–24 % above):
 
-| Config | Exit speed | vs short window | Source energy | Efficiency |
+| Config | Ring speed at lock | vs short window | Source energy | Efficiency |
 |---|---|---|---|---|
 | `toy2_long` | 6.1 m/s | +4 % | 314 J (vs 9.5 J) | 0.03 % |
 | `ring4_long` | 8.6 m/s | +9 % | 239 J (vs 12.6 J) | 0.08 % |

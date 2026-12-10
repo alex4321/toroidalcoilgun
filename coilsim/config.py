@@ -102,6 +102,18 @@ class Planner:
 
 
 @dataclass
+class Homing:
+    """Before the shot: walk the coils once round the ring, one at a time from the coil after
+    `coil` to `coil` itself, each on for step_ms (`coil` for step_ms + hold_ms), then all off for
+    settle_ms; wherever the projectile rested, the walk should leave it at `coil`'s centre. The
+    shot's controller starts after that (fixed timings shifted by the homing time)."""
+    coil: int = 1
+    step_ms: float = 300.0
+    hold_ms: float = 500.0
+    settle_ms: float = 0.0
+
+
+@dataclass
 class Controller:
     mode: str = "position"          # "position": fixed coil on_x/off_x windows (ideal sensors)
                                     # "planned":  speed-dependent windows (Planner), per pulse
@@ -114,6 +126,7 @@ class Controller:
     planner: Planner = field(default_factory=Planner)
     derived_from: Optional[str] = None  # fixed timings: the mode ("position" / "planned") they
                                         # were computed with, used to recompute them
+    homing: Optional[Homing] = None
 
 @dataclass
 class Projectile:
@@ -145,6 +158,8 @@ class Projectile:
     c_rr_contact: float = 0.002               # rolling resistance at ball-spacer contacts
     mu_cage: float = 0.15                     # cage: balls on the pockets (POM on steel)
     cage_mass_g: float = 0.0                  # cage: its own mass, sliding on the wall
+    eddy_currents: bool = False               # eddy currents in the balls (AC FEMM tables,
+                                              # coilsim/eddy.py): drag, coil loss, weaker pull
 
     def __post_init__(self):
         if self.length_mm is None:
@@ -216,13 +231,27 @@ class Tube:
     mu_slide: float = 0.1           # sliding friction, for projectiles that cannot roll
     drag_cd: float = 0.5            # air drag coefficient of the ball (open-air model)
     air_density: float = 1.2
+    # bore wall material, for the contact-pressure check (defaults: cast epoxy, design.md)
+    wall_e_gpa: float = 3.0
+    wall_poisson: float = 0.35
+    wall_strength_mpa: float = 100.0  # compressive strength to compare peak pressure against
+    mu_grip: float = 0.3            # static friction ball–wall: what keeps a pushed ball rolling
+    # air: "open" — the ball's own form drag (drag_cd); "column" — a sealed ring, the ball a
+    # leaky piston driving the whole air column round (mechanics.air_column)
+    air_model: str = "open"
+    air_pressure_kpa: Optional[float] = None   # scales air_density (101.325 kPa = as given)
 
 
 @dataclass
 class Ring:
     radius_m: float
     exit_after_laps: int            # lock opens when the ball reaches it for the n-th time
-    gravity: float = 9.81           # horizontal ring: gravity adds to the wall load, not along s
+    gravity: float = 9.81
+    # "horizontal": gravity is across the ring plane and only adds to the wall load (hypot);
+    # "vertical": gravity lies in the ring plane, pulling along the tube (−m·g·sin φ) and
+    # pressing on the wall (m·|v²/R + g·cos φ|), φ from the lowest point at bottom_deg
+    orientation: str = "horizontal"
+    bottom_deg: float = 0.0
 
 
 @dataclass
@@ -418,6 +447,23 @@ class Config:
                     raise ValueError(f"controller.schedule at {e.t_ms} ms: bad coil numbers {e.on}")
         if self.ring.exit_after_laps < 1:
             raise ValueError("ring.exit_after_laps must be ≥ 1")
+        if self.ring.orientation not in ("horizontal", "vertical"):
+            raise ValueError("ring.orientation must be 'horizontal' or 'vertical'")
+        if self.tube.air_model not in ("open", "column"):
+            raise ValueError("tube.air_model must be 'open' or 'column'")
+        if self.tube.air_pressure_kpa is not None and self.tube.air_pressure_kpa < 0:
+            raise ValueError("tube.air_pressure_kpa must be ≥ 0")
+        h = self.controller.homing
+        if h is not None:
+            if not 1 <= h.coil <= len(self.coils):
+                raise ValueError(f"controller.homing.coil must be 1 … {len(self.coils)}")
+            if h.step_ms <= 0 or h.hold_ms < 0 or h.settle_ms < 0:
+                raise ValueError("controller.homing: need step_ms > 0, hold_ms ≥ 0, settle_ms ≥ 0")
+        if self.table.i_max is not None and el.i_limit is not None \
+                and el.i_limit + el.i_band / 2 > self.table.i_max:
+            raise ValueError(f"table.i_max={self.table.i_max} A is below the regulated peak "
+                             f"i_limit + i_band/2 = {el.i_limit + el.i_band / 2} A: the run would "
+                             f"extrapolate beyond the FEMM table")
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -455,7 +501,8 @@ def _controller(d: dict, base_dir: Optional[str] = None) -> Controller:
     return Controller(mode=d.get("mode", "position"),
                       schedule=[ScheduleEntry(**e) for e in d.get("schedule", [])],
                       pulses=pulses, pulses_file=pf, planner=Planner(**d.get("planner", {})),
-                      derived_from=d.get("derived_from"))
+                      derived_from=d.get("derived_from"),
+                      homing=Homing(**d["homing"]) if d.get("homing") else None)
 
 
 def from_dict(d: dict, base_dir: Optional[str] = None) -> Config:
@@ -485,3 +532,28 @@ def load(path_or_dict) -> Config:
         return from_dict(path_or_dict)
     with open(path_or_dict) as f:
         return from_dict(json.load(f), os.path.dirname(os.path.abspath(path_or_dict)))
+
+
+# The design envelope (design.md, "Design Envelope"): extra-low voltage, modest pulse current.
+ENVELOPE = {"bus_v": 60.0, "coil_a": 40.0, "shot_energy_j": 2000.0}
+
+
+def envelope_warnings(cfg: Config, summary: dict | None = None) -> list[str]:
+    """Where a config (and, given its summary, a run) leaves the design envelope. Warnings,
+    not errors: going outside is allowed with a stated reason."""
+    el, env, out = cfg.electronics, ENVELOPE, []
+    if el.v_oc > env["bus_v"]:
+        out.append(f"bus {el.v_oc:g} V above the {env['bus_v']:g} V extra-low-voltage limit")
+    if el.bus_clamp and el.bus_clamp.v_on > env["bus_v"]:
+        out.append(f"bus clamp at {el.bus_clamp.v_on:g} V lets the bus exceed {env['bus_v']:g} V")
+    if el.i_limit is not None and el.i_limit > env["coil_a"]:
+        out.append(f"coil current limit {el.i_limit:g} A above {env['coil_a']:g} A")
+    if summary:
+        if summary["peaks"]["coil_current_a"] > 1.02 * env["coil_a"]:
+            out.append(f"coil current reached {summary['peaks']['coil_current_a']:.1f} A")
+        if summary["peaks"]["bus_voltage_v"] > env["bus_v"]:
+            out.append(f"bus reached {summary['peaks']['bus_voltage_v']:.1f} V")
+        if summary["energy_J"]["source"] > env["shot_energy_j"]:
+            out.append(f"shot drew {summary['energy_J']['source']:.0f} J, above "
+                       f"{env['shot_energy_j']:g} J")
+    return out

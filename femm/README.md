@@ -15,7 +15,8 @@ The script:
 3. Runs the installer **silently** (it is an Inno Setup installer, so
    `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART`) into `C:\femm5` inside the prefix,
    then copies the install out to `./femm5` and points the prefix's `FEMM_DIR`
-   registry value at it.
+   registry value at it. `./femm5` is generated, not tracked in git: run the script after a
+   fresh clone (the FEMM integration test and table builds need it).
 
 Re-running the script is safe — prefix and install are skipped if already present.
 

@@ -16,6 +16,7 @@ import time
 import numpy as np
 
 from .config import Config, CoilType
+from .materials import femm_material
 from .pair_table import PairTable
 from .table import CoilTable
 from .winding import winding
@@ -44,9 +45,9 @@ def table_job(cfg: Config, ct: CoilType) -> dict:
         "coil": {"r_in": ct.r_in_mm, "r_out": ct.r_out_mm, "length": ct.length_mm,
                  "turns": w.turns, "wire_d": ct.wire.d_cu_mm},
         "core": core,
-        "ball": ({"radius": p.radius_mm, "material": p.material} if p.is_sphere else
+        "ball": ({"radius": p.radius_mm, "material": femm_material(p.material)} if p.is_sphere else
                  {"radius": p.radius_mm, "length": p.length_mm, "corner": p.corner_radius_mm,
-                  "material": p.material})          # a single sphere keeps its old cache key
+                  "material": femm_material(p.material)})   # a single sphere keeps its old cache key
                 | ({"count": p.count, "gap": p.gap_mm} if p.count > 1 else {})
                 | ({"spacer": p.spacer_radius_mm} if p.count > 1 and p.spacer_radius_mm else {}),
         "x": [round(-x_max + k * spec.x_step_mm, 6) for k in range(n_x)] + [0.0],
@@ -56,6 +57,41 @@ def table_job(cfg: Config, ct: CoilType) -> dict:
 
 def job_hash(job: dict) -> str:
     return hashlib.sha256(json.dumps(job, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def settings_stamp() -> dict:
+    """What a cached table also depends on besides its job: the FEMM version (the installer
+    setup-wine.sh pins) and TABLE_VERSION of the table script, bumped whenever a change to its
+    solver precision, mesh or boundary rules alters the numbers."""
+    femm = None
+    with open(os.path.join(ROOT, "femm", "setup-wine.sh")) as f:
+        for line in f:
+            if line.startswith("INSTALLER="):
+                femm = line.split("=", 1)[1].strip().strip('"')
+    version = None
+    with open(FEMM_SCRIPT) as f:
+        for line in f:
+            if line.startswith("TABLE_VERSION"):
+                version = int(line.split("=")[1].split("#")[0])
+    return {"femm": femm, "table_version": version}
+
+
+def check_stamp(d: str, log=print) -> None:
+    """Warn when a cached table was built with other FEMM settings; a cache from before stamps
+    existed adopts the current one. Delete the directory to rebuild."""
+    path = os.path.join(d, "stamp.json")
+    now = settings_stamp()
+    if not os.path.exists(path):
+        tmp = f"{path}.{os.getpid()}"           # parallel runs may adopt at once: write atomically
+        with open(tmp, "w") as f:
+            json.dump(now, f, indent=1)
+        os.replace(tmp, path)
+        return
+    with open(path) as f:
+        old = json.load(f)
+    if old != now:
+        log(f"WARNING: table cache {d} was built with {old}, now {now}; "
+            f"delete the directory to rebuild it")
 
 
 def read_table_csv(path: str) -> CoilTable:
@@ -114,6 +150,7 @@ def get_table(cfg: Config, ct: CoilType, cache_dir: str = DEFAULT_CACHE, log=pri
         run_femm(job, d, log)
     else:
         log(f"FEMM: table for coil type {ct.name!r} from cache {d}")
+    check_stamp(d, log)
     return read_table_csv(csv_path)
 
 
@@ -174,6 +211,7 @@ def get_pair_table(cfg: Config, ct: CoilType, pitch_mm: float, cache_dir: str = 
     done = os.path.join(d, "chunks.json")
     if os.path.exists(done):
         log(f"FEMM: pair table for coil type {ct.name!r} from cache {d}")
+        check_stamp(d, log)
         with open(done) as f:
             return read_pair_csvs(json.load(f), job)
     xs = job["x"]
@@ -191,4 +229,53 @@ def get_pair_table(cfg: Config, ct: CoilType, pitch_mm: float, cache_dir: str = 
     with open(done, "w") as f:
         json.dump(paths, f)
     log(f"FEMM: pair table done in {time.time() - t0:.0f} s")
+    check_stamp(d, log)
     return read_pair_csvs(paths, job)
+
+
+# -- eddy currents in the projectile (AC study) ------------------------------------------------
+EDDY_FREQS = [1.0, 100.0, 300.0, 1000.0, 2000.0, 4000.0]
+
+
+def eddy_job(cfg: Config, ct: CoilType, x_step_mm: float = 2.0) -> dict:
+    """AC job: one ball of the projectile (a chain applies it per ball) in coil type ct at a
+    coarse grid of positions, the coil carrying a sinusoid of the regulated current's amplitude
+    at each of EDDY_FREQS."""
+    base = table_job(cfg, ct)
+    p = cfg.projectile
+    x_max = -base["x"][0]
+    n = math.ceil(x_max / x_step_mm - 1e-9)
+    i_ref = cfg.electronics.i_limit or base["i"][-1] / 1.25
+    ball = {"radius": p.radius_mm, "material": femm_material(p.material)}
+    if not p.is_sphere:
+        ball |= {"length": p.length_mm, "corner": p.corner_radius_mm}
+    return {"coil": base["coil"], "core": base["core"], "ball": ball,
+            "x": [round(-n * x_step_mm + k * x_step_mm, 6) for k in range(n)] + [0.0],
+            "i": [round(i_ref, 6)], "freqs": EDDY_FREQS}
+
+
+def read_eddy_csv(path: str) -> dict:
+    """{x_mm: [...], f_hz: [...], force[x][f], loss[x][f]} over x ≤ 0 (mirror for x > 0)."""
+    rows = []
+    with open(path) as f:
+        for r in csv.DictReader(f):
+            rows.append({k: float(v) for k, v in r.items()})
+    xs = sorted({r["x_mm"] for r in rows})
+    fs = sorted({r["f_Hz"] for r in rows})
+    get = {(r["x_mm"], r["f_Hz"]): r for r in rows}
+    return {"x_mm": xs, "f_hz": fs,
+            "force": [[get[(x, f)]["force_N"] for f in fs] for x in xs],
+            "loss": [[get[(x, f)]["loss_W"] for f in fs] for x in xs]}
+
+
+def get_eddy_table(cfg: Config, ct: CoilType, cache_dir: str = DEFAULT_CACHE, log=print):
+    from .eddy import EddyTable
+    job = eddy_job(cfg, ct)
+    d = os.path.join(cache_dir, "eddy-" + job_hash(job))
+    csv_path = os.path.join(d, "single.csv")
+    if not os.path.exists(csv_path):
+        run_femm(job, d, log)
+    else:
+        log(f"FEMM: eddy table for coil type {ct.name!r} from cache {d}")
+    check_stamp(d, log)
+    return EddyTable.from_sweep(read_eddy_csv(csv_path), job["i"][0])

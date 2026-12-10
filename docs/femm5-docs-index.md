@@ -1,6 +1,6 @@
 # FEMM 5 documentation index
 
-Index of every PDF under `femm/femm5/`. Descriptions come from the **first 3 pages** of each
+Index of every PDF under `femm/femm5/` (extracted by `femm/setup-wine.sh`, not tracked). Descriptions come from the **first 3 pages** of each
 file (the first 6 for `bin/manual.pdf`, to include its table of contents), so later sections
 may not be reflected here. Authors are D. Meeker unless noted.
 

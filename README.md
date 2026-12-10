@@ -13,11 +13,15 @@ circuits, drive electronics, battery and ball mechanics.
 
 ## Current results
 
+"Ring speed at lock" is the projectile's speed in the ring when it reaches the lock for the
+last time. The lock and the barrel are not modelled yet, so muzzle speed is not known
+([open-questions.md](docs/open-questions.md), C1).
+
 Each config runs 5 laps from rest with a 5 g steel ball (1.7 g in `ring16_cover*`, an 8 g chain
 in `ring16_chain3*`, a 12 g rod in `ring8_core_rod*`) and a 22 V bus (36 V where named)
 (option C drive: energy recovered at turn-off).
 
-| Config | Coils | Ring radius | Exit speed | Time | Efficiency (ball KE / battery) |
+| Config | Coils | Ring radius | Ring speed at lock | Time | Efficiency (ball KE / battery) |
 |---|---|---|---|---|---|
 | `toy2` | 2 | 250 mm | 5.8 m/s | 1.98 s | 0.90 % |
 | `ring4` | 4 | 250 mm | 7.9 m/s | 1.55 s | 1.24 % |
@@ -75,6 +79,19 @@ build, ferrite, 40 A, two-coil model; summaries in `runs/<config>/`):
 - **Speed levels off within ~0.75 s** (93–100 % of the final speed). After that, wall
   friction and drag (∝ v²) eat what the capped coil current can give in a shorter and
   shorter pass. Efficiency at the plateau is 0.4–1.5 %.
+- **A vertical ring changes nothing with position sensing**, but it shifts every pulse by
+  0.2–1.1 ms, and replaying the horizontal pulse times on it ends at 5–11 m/s. Timing needs
+  sensing (design.md, "Gravity: Vertical Ring").
+- **The bore wall is over its strength:** peak contact pressure 127 MPa (ball) / 143 MPa
+  (chain3) against ~100 MPa for epoxy; a Ø7.6 bore instead of Ø8 brings it to ~90–100 MPa
+  (open-questions.md, C2).
+- **The new physics costs 5–15 %, except for the fast ball** (2026-12-10; design.md, "Eddy
+  Currents, Ball Material and Air"). With hardened 52100 balls, eddy currents and a sealed ring
+  together the 3 s ball drops from 95.7 to 67.4 m/s, the chain from 93.7 to 85.5 m/s. The ball's
+  loss is mostly the air column it drives round the sealed ring. Evacuating the ring to ~10 kPa
+  more than recovers it (98.7 m/s).
+- **Homing needs a sensor**: a sensorless walk of the coils cannot park the ball (nothing
+  damps it), and a fixed schedule then fails from every start (design.md, "Homing").
 - Next levers, roughly: less friction beats more power (v ∝ (V·I)^0.2 but ∝ friction^−0.4).
   See design.md, "Where More Speed Could Come From" and "TODO".
 
@@ -84,13 +101,14 @@ Details and the reasoning are in [docs/design.md](docs/design.md) ("Simulation R
 
 | Path | What |
 |---|---|
-| [`docs/`](docs/) | Design notes: [design.md](docs/design.md) (concept, friction, tube, geometry, results), [electronics.md](docs/electronics.md) (battery, coil drive options, controller), [femm.md](docs/femm.md) (modelling approach and simulator internals) |
+| [`docs/`](docs/) | Design notes: [design.md](docs/design.md) (concept, friction, tube, geometry, results), [electronics.md](docs/electronics.md) (battery, coil drive options, controller), [femm.md](docs/femm.md) (modelling approach and simulator internals), [open-questions.md](docs/open-questions.md) (review of weaknesses and open questions, with responses) |
 | [`femm/`](femm/) | FEMM under Wine: setup script, runner `run-py.py`, FEMM-side script [`coil_table.py`](femm/coil_table.py), examples, Markdown copies of the FEMM manuals ([femm/README.md](femm/README.md)) |
 | [`coilsim/`](coilsim/) | The shot simulator (Python) |
 | [`configs/`](configs/) | Shot configurations (JSON), one per scenario |
 | [`tests/`](tests/) | pytest suite |
 | `data/tables/` | Cache of FEMM coil tables (generated, not tracked) |
-| `runs/` | Simulation outputs (generated, not tracked) |
+| [`scripts/`](scripts/) | Study scripts: `timing_long_shots.py` (3 s re-runs of a sweep's best timings), `gravity_twins.py` (horizontal vs vertical ring), `homing_study.py`, `effects_compare.py` (every config under the eddy / 52100 / air-column physics), `build_tables.py` (pre-build the FEMM tables, any material, with AC tables) |
+| `runs/` | Simulation outputs (generated; selected snapshots force-added: summaries, plots, pulse timings, sweep results) |
 
 ## Setup
 
@@ -102,7 +120,8 @@ need `wine` installed. Download the installer named in [femm/README.md](femm/REA
 cd femm && ./setup-wine.sh
 ```
 
-This creates a private Wine prefix and installs FEMM into `femm/femm5/`. It is safe to re-run.
+This creates a private Wine prefix and installs FEMM into `femm/femm5/` (generated, not tracked).
+It is safe to re-run.
 
 **2. Python environment.**
 
@@ -142,7 +161,7 @@ skip it (no Wine needed):
 |---|---|
 | `log.txt` | Coil-type summary, peak stresses, then one line per logged instant ("at time t: mechanical state …, electrical state …") interleaved with events (coil on/off, current decayed, lap, lock opens, warning flags) |
 | `records.csv` | The same data as columns: position, speed, forces, bus and battery, per-coil state / current / voltage / temperature, energy ledger |
-| `summary.json` | Exit speed, efficiency, energy breakdown, peaks, exceeded ratings, the full config |
+| `summary.json` | Ring speed at the lock (`v_end`), efficiency, energy breakdown, peaks, exceeded ratings, the full config |
 | `summary.png` | Speed, coil currents, forces, voltages, energy, coil temperatures over time |
 | `shot_constant.gif` | Animation, equal simulated time per frame: the ball moves as fast as it really does |
 | `shot_variable.gif` | Animation in slow motion around each pulse, faster while coasting; each frame shows its own Δt |
@@ -205,12 +224,12 @@ measured from the lock along the direction of travel. Each section, with its key
 |---|---|
 | `coil_types` | `r_in_mm`, `r_out_mm`, `length_mm`; `wire` (`d_cu_mm`, `d_ins_mm`, `material`: `copper` / `aluminium` / own properties); optional `outer_core` |
 | `coils` | one per coil: `type`, `angle_deg` (centre), `on_x_mm` / `off_x_mm` (position window relative to the coil centre, negative = before it) |
-| `projectile` | `radius_mm`, `material` (FEMM library name); a rounded rod via `length_mm` and `corner_radius_mm` (defaults give a sphere; corner = radius gives a capsule, 0 a cylinder); optional `mass_g`. A sphere rolls, a rod slides (`tube.mu_slide`) and must fit the curved bore. Spheres can form a chain: `count`, `gap_mm` (magnetic gap), `mu_ball` (friction between touching balls), `spacer_radius_mm` (+ `c_rr_contact`), `contact`: `free` / `cage` (+ `mu_cage`, `cage_mass_g`) |
-| `tube` | `inner_radius_mm`, `outer_radius_mm`, `coil_clearance_mm`, `c_rr` (rolling resistance), `mu_slide` (sliding friction for rods), `drag_cd` |
-| `ring` | `radius_m`, `exit_after_laps` |
+| `projectile` | `radius_mm`, `material` (FEMM library name, or `52100 hardened (approx)`: hardened bearing steel, `coilsim/materials.py`); `eddy_currents` (eddy currents in the balls from AC FEMM tables: drag, coil loss, weaker pull — `coilsim/eddy.py`); a rounded rod via `length_mm` and `corner_radius_mm` (defaults give a sphere; corner = radius gives a capsule, 0 a cylinder); optional `mass_g`. A sphere rolls, a rod slides (`tube.mu_slide`) and must fit the curved bore. Spheres can form a chain: `count`, `gap_mm` (magnetic gap), `mu_ball` (friction between touching balls), `spacer_radius_mm` (+ `c_rr_contact`), `contact`: `free` / `cage` (+ `mu_cage`, `cage_mass_g`) |
+| `tube` | `inner_radius_mm`, `outer_radius_mm`, `coil_clearance_mm`, `c_rr` (rolling resistance), `mu_slide` (sliding friction for rods), `drag_cd`; wall material for the contact check: `wall_e_gpa`, `wall_poisson`, `wall_strength_mpa`; `mu_grip` (static friction that keeps a pushed ball rolling); `air_model`: `open` (the ball's own drag) or `column` (sealed ring: the ball is a leaky piston driving the air column), `air_pressure_kpa` (scales `air_density`; 0 = evacuated) |
+| `ring` | `radius_m`, `exit_after_laps`, `orientation` (`horizontal` default, or `vertical`: gravity along the tube), `bottom_deg` (lowest point of a vertical ring) |
 | `electronics` | `topology` (`A` / `B` / `C`, see [electronics.md](docs/electronics.md)), source `v_oc` / `r_int` / `i_max` / `i_sink_max` / `capacity_ah` / `v_oc_empty`, `c_bus`, `bus_clamp` (TVS or brake chopper), `r_on`, `v_diode` / `r_diode`, `switch_delay_s`, PWM `i_limit` / `i_band`, `ratings` |
 | `start` | `angle_deg`, `v`, `coil_temp_c` |
-| `controller` | `mode`: `position` (fixed windows), `planned` (each pulse's switch points moved by speed × lead: `planner`), `pulses` (fixed timings, one `{coil, on_ms, off_ms}` per pulse, inline or `pulses_file` CSV), `schedule` (`{"t_ms", "on": [coils]}` timeline) |
+| `controller` | `mode`: `position` (fixed windows), `planned` (each pulse's switch points moved by speed × lead: `planner`), `pulses` (fixed timings, one `{coil, on_ms, off_ms}` per pulse, inline or `pulses_file` CSV), `schedule` (`{"t_ms", "on": [coils]}` timeline); optional `homing` (`coil`, `step_ms`, `hold_ms`, `settle_ms`): walk the coils once round the ring before the shot, ending on `coil`; fixed timings start after it |
 | `table` | FEMM sweep: `x_step_mm`, `n_currents`, `i_max`; `coupling`: `none` (single-coil tables) or `pair` (two-coil tables: neighbouring coils carrying current together are modelled with their mutual coupling; `pair_n_sigma`, `pair_n_share`) |
 | `run` | `t_max_s`, logging and animation intervals, integrator limits |
 
@@ -239,7 +258,8 @@ flowchart LR
   controller. It checks itself with an energy ledger that closes to < 0.05 % on simple
   setups, < 1 % on the fast-switching chain runs.
 - **Approximations:** neighbouring coils are coupled only through two-coil tables
-  (`table.coupling: pair`), not three; coupling beyond that is flagged. No eddy currents in the
-  ball; the projectile on the coil axis.
+  (`table.coupling: pair`), not three; coupling beyond that is flagged, with an error bar
+  (`coupling_error`). Eddy currents in the ball are an estimate from AC FEMM solves
+  (`projectile.eddy_currents`), not a transient solve; the projectile is on the coil axis.
 
 The full design is in [docs/femm.md](docs/femm.md).
